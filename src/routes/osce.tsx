@@ -7,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { useAuth } from '@/components/auth-provider';
 import { supabase } from '@/integrations/supabase/client';
+import { functionErrorMessage } from '@/lib/functionError';
 import { stationById, type OsceMode } from '@/lib/osce';
 import { FacultyOsce } from '@/components/medical/faculty-osce';
 import { OsceChat, type ChatLine } from '@/components/medical/osce-chat';
@@ -143,7 +144,7 @@ function OscePage() {
     setAiError('');
     try {
       const { data, error } = await supabase.functions.invoke('osce-coach', { body: { stationId: station.id, patient: station.patient, scenario: station.variants?.[variant]?.scenario ?? station.scenario, mode, actions: station.actions.map((item) => ({ id: item.id, label: item.label, category: item.category })), completedActionIds: logs.map((item) => item.actionId), messages: conversation } });
-      if (error) throw new Error(error.message);
+      if (error) throw new Error(await functionErrorMessage(error, 'Não foi possível continuar a conversa com IA.'));
       if (typeof data?.reply !== 'string' || !Array.isArray(data?.actions)) throw new Error(data?.error ?? 'A IA retornou uma resposta inválida.');
       applyAiResult(data, conversation);
       if (patientAudio) void playPatientAudioFromText(data.reply);
@@ -168,7 +169,7 @@ function OscePage() {
     setVoicePending(true); setVoiceError('');
     try {
       const { data, error } = await supabase.functions.invoke('osce-coach', { body: buildAiForm(audio) });
-      if (error) throw new Error(error.message);
+      if (error) throw new Error(await functionErrorMessage(error, 'Não foi possível processar o áudio. Tente gravar novamente.'));
       if (typeof data?.transcript !== 'string' || typeof data?.reply !== 'string') throw new Error(data?.error ?? 'A resposta de voz ficou indisponível.');
       const conversation = [...chat, { role: 'student' as const, text: data.transcript }];
       setChat(conversation);

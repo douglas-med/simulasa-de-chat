@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { environments, getEnvironment, type EnvironmentId } from '@/lib/simulation';
 import { useSessions } from '@/components/medical/session-context';
 import { supabase } from '@/integrations/supabase/client';
+import { functionErrorMessage } from '@/lib/functionError';
 
 const caseIds: Record<EnvironmentId, string> = {
   ubs: 'ubs-cefaleia-01',
@@ -27,7 +28,7 @@ function Chat({environment}:{environment:EnvironmentId}){
  async function callAI(action:'assess',conversation:ChatMessage[]):Promise<Assessment>;
  async function callAI(action:'reply'|'assess',conversation:ChatMessage[]):Promise<{reply:string;audio?:string;audioContentType?:string}|Assessment>{
   const {data,error:invokeError}=await supabase.functions.invoke('simulate-patient',{body:{action,environmentId:environment,caseId:caseIds[environment],patientGender:patientGenders[environment],durationSeconds:seconds,messages:conversation.slice(-30).map(message=>({role:message.role==='user'?'user':'assistant',content:message.text}))}});
-  if(invokeError)throw new Error(invokeError.message);
+  if(invokeError)throw new Error(await functionErrorMessage(invokeError,'A IA não conseguiu responder agora. Tente novamente.'));
   if(action==='reply'&&typeof data?.reply==='string')return data as {reply:string;audio?:string;audioContentType?:string};
   if(action==='assess'&&data?.assessment?.competency_scores)return data.assessment as Assessment;
   throw new Error('A IA não retornou uma resposta válida. Tente novamente.');
@@ -64,7 +65,7 @@ function Chat({environment}:{environment:EnvironmentId}){
   try{
    const form=new FormData();form.set('audio',audio,`recording.${audio.type.includes('mp4')?'m4a':'webm'}`);form.set('environmentId',environment);form.set('caseId',caseIds[environment]);form.set('patientGender',patientGenders[environment]);form.set('messages',JSON.stringify(messages.slice(-29).map(message=>({role:message.role==='user'?'user':'assistant',content:message.text}))));
    const {data,error:invokeError}=await supabase.functions.invoke('patient-voice',{body:form});
-   if(invokeError)throw new Error(invokeError.message);
+   if(invokeError)throw new Error(await functionErrorMessage(invokeError,'Não foi possível processar o áudio. Tente gravar novamente.'));
    if(typeof data?.transcript!=='string'||typeof data?.reply!=='string')throw new Error(data?.error??'A resposta de voz ficou indisponível.');
    setMessages(previous=>[...previous,{id:Date.now(),role:'user',text:data.transcript},{id:Date.now()+1,role:'patient',text:data.reply}]);await playAudio(data.audio,data.audioContentType);
   }catch(reason){setError(reason instanceof Error?reason.message:'Não foi possível processar o áudio.');}
