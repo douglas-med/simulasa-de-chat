@@ -4,16 +4,16 @@ import { Button } from '@/components/ui/button';
 import { facultyOsceTiming, publicStationTasks, tenthPeriodStations, type FacultyOscePhase } from '@/lib/osce-faculty';
 import { stationById } from '@/lib/osce';
 
-type Props = { onExit: () => void; onAttempt: (stationId: string, score: number, durationSeconds: number, completedActions: string[]) => void; initialStationId?: string };
-type Action = { id: string; label: string };
+type Props = { onExit: () => void; onAttempt: (stationId: string, score: number, durationSeconds: number, actionLog: { action_id: string; label: string; category: string; weight: number; critical: boolean; status: string; note: null }[]) => void; initialStationId?: string; saveMessage?: string };
+type Action = { id: string; label: string; category: string };
 const tasks: Record<string, string[]> = publicStationTasks;
 const actions: Record<string, Action[]> = {
-  preventivo: [{ id: 'hands', label: 'Higienizar as mãos' }, { id: 'questions', label: 'Realizar perguntas pertinentes' }, { id: 'instrument', label: 'Selecionar materiais e insumos' }, { id: 'introduce', label: 'Introduzir espéculo' }, { id: 'collect', label: 'Realizar coleta' }, { id: 'remove_speculum', label: 'Retirar espéculo' }, { id: 'counsel', label: 'Orientar paciente' }],
-  birads: [{ id: 'viewer', label: 'Colocar exame no visualizador' }, { id: 'classify', label: 'Registrar classificação do exame' }, { id: 'explain', label: 'Explicar resultado à paciente' }, { id: 'next', label: 'Orientar investigação e seguimento' }],
-  sutura: [{ id: 'hands', label: 'Higienizar as mãos' }, { id: 'prepare', label: 'Preparar materiais' }, { id: 'instrument', label: 'Selecionar instrumentos e fio' }, { id: 'stitch1', label: 'Realizar primeiro ponto simples' }, { id: 'stitch2', label: 'Realizar segundo ponto simples' }, { id: 'sharps', label: 'Descartar agulha no Descartex' }, { id: 'counsel', label: 'Orientar cuidados domiciliares' }],
-  hernia: [{ id: 'hands', label: 'Higienizar as mãos' }, { id: 'exam', label: 'Examinar região inguinal' }, { id: 'diagnosis', label: 'Informar hipótese clínica' }, { id: 'plan', label: 'Definir conduta' }],
-  pressao: [{ id: 'hands', label: 'Higienizar as mãos' }, { id: 'cuff', label: 'Selecionar manguito e posicioná-lo' }, { id: 'measure', label: 'Executar aferição' }, { id: 'register', label: 'Registrar resultado' }],
-  queda: [{ id: 'hands', label: 'Higienizar as mãos' }, { id: 'history', label: 'Investigar circunstâncias da queda' }, { id: 'pressure', label: 'Avaliar pressão arterial' }, { id: 'medications', label: 'Revisar medicamentos em uso' }, { id: 'plan', label: 'Orientar prevenção de novas quedas' }],
+  preventivo: [{ id: 'hands', label: 'Higienizar as mãos', category: 'Biossegurança' }, { id: 'questions', label: 'Realizar perguntas pertinentes', category: 'Comunicação' }, { id: 'instrument', label: 'Selecionar materiais e insumos', category: 'Preparação' }, { id: 'introduce', label: 'Introduzir espéculo', category: 'Execução técnica' }, { id: 'collect', label: 'Realizar coleta', category: 'Execução técnica' }, { id: 'remove_speculum', label: 'Retirar espéculo', category: 'Finalização' }, { id: 'counsel', label: 'Orientar paciente', category: 'Orientações' }],
+  birads: [{ id: 'viewer', label: 'Colocar exame no visualizador', category: 'Interpretação' }, { id: 'classify', label: 'Registrar classificação do exame', category: 'Interpretação' }, { id: 'explain', label: 'Explicar resultado à paciente', category: 'Comunicação' }, { id: 'next', label: 'Orientar investigação e seguimento', category: 'Conduta' }],
+  sutura: [{ id: 'hands', label: 'Higienizar as mãos', category: 'Biossegurança' }, { id: 'prepare', label: 'Preparar materiais', category: 'Preparação' }, { id: 'instrument', label: 'Selecionar instrumentos e fio', category: 'Execução técnica' }, { id: 'stitch1', label: 'Realizar primeiro ponto simples', category: 'Execução técnica' }, { id: 'stitch2', label: 'Realizar segundo ponto simples', category: 'Execução técnica' }, { id: 'sharps', label: 'Descartar agulha no Descartex', category: 'Biossegurança' }, { id: 'counsel', label: 'Orientar cuidados domiciliares', category: 'Orientações' }],
+  hernia: [{ id: 'hands', label: 'Higienizar as mãos', category: 'Biossegurança' }, { id: 'exam', label: 'Examinar região inguinal', category: 'Exame físico' }, { id: 'diagnosis', label: 'Informar hipótese clínica', category: 'Diagnóstico' }, { id: 'plan', label: 'Definir conduta', category: 'Conduta' }],
+  pressao: [{ id: 'hands', label: 'Higienizar as mãos', category: 'Biossegurança' }, { id: 'cuff', label: 'Selecionar manguito e posicioná-lo', category: 'Execução técnica' }, { id: 'measure', label: 'Executar aferição', category: 'Execução técnica' }, { id: 'register', label: 'Registrar resultado', category: 'Registro' }],
+  queda: [{ id: 'hands', label: 'Higienizar as mãos', category: 'Biossegurança' }, { id: 'history', label: 'Investigar circunstâncias da queda', category: 'Anamnese' }, { id: 'pressure', label: 'Avaliar pressão arterial', category: 'Habilidades clínicas' }, { id: 'medications', label: 'Revisar medicamentos em uso', category: 'Anamnese' }, { id: 'plan', label: 'Orientar prevenção de novas quedas', category: 'Orientações' }],
 };
 const contexts: Record<string, string> = {
   preventivo: 'Paciente comparece a uma unidade de saúde para realização do exame preventivo do colo uterino.',
@@ -25,7 +25,7 @@ const contexts: Record<string, string> = {
 };
 const duration = (phase: FacultyOscePhase): number => phase === 'reading' ? facultyOsceTiming.readingSeconds : phase === 'execution' ? facultyOsceTiming.executionSeconds : facultyOsceTiming.feedbackSeconds;
 
-export function FacultyOsce({ onExit, onAttempt, initialStationId = 'preventivo' }: Props) {
+export function FacultyOsce({ onExit, onAttempt, initialStationId = 'preventivo', saveMessage = '' }: Props) {
   const [stationId, setStationId] = useState(initialStationId);
   const [circuit, setCircuit] = useState<string[]>([]);
   const [index, setIndex] = useState(0);
@@ -41,16 +41,20 @@ export function FacultyOsce({ onExit, onAttempt, initialStationId = 'preventivo'
   const [rest, setRest] = useState(false);
   const [results, setResults] = useState<{ id: string; score: number }[]>([]);
   const [done, setDone] = useState<string[]>([]);
+  const [finishedCircuit, setFinishedCircuit] = useState<{ stations: { id: string; score: number }[]; average: number } | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [bp, setBp] = useState({ systolic: '', diastolic: '' });
   const [communication, setCommunication] = useState('');
   const [announcement, setAnnouncement] = useState('');
   const transitionLock = useRef(false);
+  const executionStartedAt = useRef<number | null>(null);
 
   const station = stationById(stationId);
   const stationActions = actions[stationId] ?? [];
   const completed = useMemo(() => new Set(done), [done]);
   const score = stationActions.length ? Math.round(done.filter((item) => stationActions.some((action) => action.id === item)).length / stationActions.length * 100) : 0;
+  const latestProgress = useRef({ done, score, stationActions });
+  latestProgress.current = { done, score, stationActions };
 
   function signal(text: string) {
     setAnnouncement(text);
@@ -70,6 +74,7 @@ export function FacultyOsce({ onExit, onAttempt, initialStationId = 'preventivo'
 
   function transition(next: FacultyOscePhase, seconds = duration(next)) {
     transitionLock.current = false;
+    if (next === 'execution') executionStartedAt.current = Date.now();
     setPhase(next);
     setRemaining(seconds);
     setDeadline(Date.now() + seconds * 1000);
@@ -111,6 +116,7 @@ export function FacultyOsce({ onExit, onAttempt, initialStationId = 'preventivo'
     setStationId(id);
     setDone([]);
     setSelected([]);
+    setFinishedCircuit(null);
     setBp({ systolic: '', diastolic: '' });
     setCommunication('');
     setRest(false);
@@ -121,6 +127,7 @@ export function FacultyOsce({ onExit, onAttempt, initialStationId = 'preventivo'
     const order = [...tenthPeriodStations].sort(() => Math.random() - 0.5).map((item) => item.station.id);
     setCircuit(order);
     setResults([]);
+    setFinishedCircuit(null);
     setIndex(0);
     startStation(order[0]!);
   }
@@ -128,8 +135,18 @@ export function FacultyOsce({ onExit, onAttempt, initialStationId = 'preventivo'
   function finishExecution() {
     if (transitionLock.current || finished || phase !== 'execution') return;
     transitionLock.current = true;
-    setResults((current) => [...current, { id: stationId, score }]);
-    onAttempt(stationId, score, done);
+    const current = latestProgress.current;
+    const actionLog = current.stationActions.map((action) => ({
+      action_id: action.id,
+      label: action.label,
+      category: action.category,
+      weight: 1,
+      critical: false,
+      status: current.done.includes(action.id) ? 'done' : 'skipped',
+      note: null,
+    }));
+    setResults((items) => [...items, { id: stationId, score: current.score }]);
+    onAttempt(stationId, current.score, Math.floor((Date.now() - (executionStartedAt.current ?? Date.now())) / 1000), actionLog);
     transition('feedback', quick ? 10 : duration('feedback'));
   }
 
@@ -139,21 +156,27 @@ export function FacultyOsce({ onExit, onAttempt, initialStationId = 'preventivo'
       const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
       setRemaining(left);
       if (left !== 0 || transitionLock.current) return;
-      transitionLock.current = true;
-      if (rest) startStation(circuit[index]!);
-      else if (phase === 'reading') transition('execution', quick ? 30 : duration('execution'));
-      else if (phase === 'execution') finishExecution();
+      if (rest) {
+        transitionLock.current = true;
+        startStation(circuit[index]!);
+      } else if (phase === 'reading') {
+        transitionLock.current = true;
+        transition('execution', quick ? 30 : duration('execution'));
+      } else if (phase === 'execution') finishExecution();
       else {
+        transitionLock.current = true;
         setActive(false);
         setDeadline(null);
       }
     }, 200);
     return () => window.clearInterval(timer);
-  }, [active, deadline, phase, rest, quick]);
+  }, [active, deadline, phase, rest, quick, circuit, index]);
 
   function moveNext() {
     const next = index + 1;
     if (next >= circuit.length) {
+      const average = results.length ? Math.round(results.reduce((sum, item) => sum + item.score, 0) / results.length) : 0;
+      setFinishedCircuit({ stations: results, average });
       setActive(false);
       setDeadline(null);
       setCircuit([]);
@@ -173,6 +196,8 @@ export function FacultyOsce({ onExit, onAttempt, initialStationId = 'preventivo'
     startStation(circuit[next]!);
   }
 
+  if (!active && !circuit.length && finishedCircuit) return <main className="page osce-page"><div className="page-heading"><button className="osce-back" onClick={onExit}><ArrowLeft size={15}/> Voltar aos modos OSCE</button><div><span className="tag">RODÍZIO CONCLUÍDO</span><h1>Resumo do OSCE</h1><p className="subtext">Resultado educacional do simulado, não é nota oficial.</p></div></div><article className="osce-door"><h2>Média: {finishedCircuit.average}%</h2>{finishedCircuit.stations.map((item, itemIndex) => <p key={`${item.id}-${itemIndex}`}>Estação {itemIndex + 1}: {stationById(item.id).title} · {item.score}%</p>)}<Button onClick={() => { setFinishedCircuit(null); setCircuit([]); }}>Voltar às configurações</Button></article></main>;
+
   if (!active && !circuit.length) return <main className="page osce-page">
     <div className="page-heading"><button className="osce-back" onClick={onExit}><ArrowLeft size={15}/> Voltar aos modos OSCE</button><div><span className="tag">10º PERÍODO</span><h1>OSCE fiel à dinâmica da faculdade</h1><p className="subtext">Simulado individual, seis estações: duas de Cirurgia, duas de Ginecologia e duas de MFC/APS.</p></div></div>
     <section className="osce-start-card"><div><h2>Configurações de prova</h2><p>Por estação: 1 min de leitura, até 5 min de execução e 1 min de devolutiva.</p><label className="osce-setting"><input type="checkbox" checked={hideClock} onChange={(event) => setHideClock(event.target.checked)}/>Ocultar cronômetro na execução</label><label className="osce-setting"><input type="checkbox" checked={restEnabled} onChange={(event) => setRestEnabled(event.target.checked)}/>Incluir rodada opcional de descanso após três estações</label>{restEnabled && <label className="osce-setting">Descanso (minutos)<input type="number" min="1" max="30" value={restMinutes} onChange={(event) => setRestMinutes(Math.max(1, Math.min(30, Number(event.target.value))))}/></label>}<label className="osce-setting"><input type="checkbox" checked={quick} onChange={(event) => setQuick(event.target.checked)}/>Demonstração acelerada (10 s / 30 s / 10 s)</label></div><div className="osce-procedure-actions"><Button onClick={startCircuit}>Iniciar OSCE completo</Button><Button variant="outline" onClick={() => startStation()}>Iniciar estação individual</Button></div></section>
@@ -181,6 +206,7 @@ export function FacultyOsce({ onExit, onAttempt, initialStationId = 'preventivo'
 
   return <main className="page osce-page"><header className="page-heading"><div><button className="osce-back" onClick={onExit}><ArrowLeft size={15}/> Sair do OSCE fiel</button><span className="tag">{circuit.length ? `RODÍZIO ${index + 1}/6` : 'ESTAÇÃO INDIVIDUAL'}</span><h1>{rest ? 'Rodada de descanso' : phase === 'reading' ? 'Leia a folha da estação' : phase === 'execution' ? 'Execute as tarefas' : 'Devolutiva breve'}</h1><p className="subtext">{rest ? 'As informações da próxima estação permanecem ocultas.' : `${phase === 'reading' ? 'Leitura · 60 segundos' : phase === 'execution' ? 'Execução · até 5 minutos' : 'Devolutiva · 60 segundos'}`}</p></div><div className={`osce-timer ${hideClock && phase === 'execution' && !rest ? 'clock-hidden' : ''}`}><Clock3 size={16}/>{hideClock && phase === 'execution' && !rest ? 'Cronômetro oculto' : `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`}</div></header>
     <div className="osce-beep" role="status">🔔 {announcement}</div>
+    {saveMessage && phase === 'feedback' && !rest && <p role="status" className="clinical-note">{saveMessage}</p>}
     {rest ? <article className="osce-door"><h2>Descanso</h2><p>O próximo comando será apresentado quando o intervalo terminar.</p></article> : phase !== 'feedback' ? <><article className="osce-door"><span className="tag">{phase === 'reading' ? 'FOLHA DA ESTAÇÃO' : 'CÓPIA DA FOLHA · CONSULTA'}</span><h2>{phase === 'reading' ? station.category : `Estação ${String(index + 1).padStart(2, '0')}`}</h2><p>{contexts[stationId] ?? 'Cenário clínico educacional.'}</p><h3>Tarefas</h3><ol className="faculty-tasks">{(tasks[stationId] ?? ['Avalie o cenário.', 'Execute as ações solicitadas.', 'Finalize e oriente.']).map((task, taskIndex) => <li key={`${stationId}-${taskIndex}`}>{task}</li>)}</ol></article>
     {phase === 'reading' ? <article className="osce-door"><p>Durante a leitura, interações, procedimentos e resultados permanecem bloqueados.</p><Button onClick={() => transition('execution', quick ? 30 : duration('execution'))}>Entrar na estação</Button></article> : <><section className="osce-tools"><div className="flex items-center gap-2"><Hand size={18}/><strong>Recursos e ações</strong></div><p className="subtext">Apenas ações efetivamente registradas contam. A simulação não certifica destreza manual.</p><div className="osce-procedure-actions">{station.patient && <Button variant="outline" disabled={completed.has('hands')} onClick={() => mark('hands')}><Droplets size={15}/>Higienizar as mãos</Button>}{stationActions.filter((item) => item.id !== 'hands').map((item) => <Button variant="outline" key={item.id} disabled={completed.has(item.id)} onClick={() => mark(item.id)}>{completed.has(item.id) ? <Check size={14}/> : <Stethoscope size={14}/>} {item.label}</Button>)}</div>{(stationId === 'preventivo' || stationId === 'sutura') && <><strong>Materiais disponíveis</strong><div className="osce-tool-pills">{(stationId === 'preventivo' ? ['espéculo', 'espátula de Ayre', 'escova endocervical', 'lâmina ou frasco'] : ['porta-agulhas', 'fio de sutura', 'pinça', 'tesoura']).map((tool) => <button type="button" className={`osce-tool-button ${selected.includes(tool) ? 'selected' : ''}`} key={tool} disabled={completed.has('instrument')} onClick={() => setSelected((current) => current.includes(tool) ? current.filter((item) => item !== tool) : [...current, tool])}>{selected.includes(tool) ? '✓ ' : '+ '}{tool}</button>)}</div><Button variant="outline" disabled={completed.has('instrument')} onClick={markInstrumentSelection}>Separar materiais</Button></>}<p>Higienização {completed.has('hands') ? 'registrada' : 'não registrada'}{station.patient ? ' · paciente presente' : ''}</p></section>
     {stationId === 'preventivo' && <div className="osce-procedure-actions"><Button variant="outline" disabled={!completed.has('instrument') || completed.has('introduce')} onClick={() => mark('introduce')}>Introduzir espéculo</Button><Button variant="outline" disabled={!completed.has('introduce') || completed.has('collect')} onClick={() => mark('collect')}>Realizar coleta</Button><Button variant="outline" disabled={!completed.has('collect') || completed.has('remove_speculum')} onClick={() => mark('remove_speculum')}>Retirar espéculo</Button></div>}

@@ -214,15 +214,14 @@ function OscePage() {
     void navigate({ to: '/osce', search: { station: id } });
   }
 
-  if (facultyMode) return <FacultyOsce onExit={() => setFacultyMode(false)} onAttempt={(id, score, durationSeconds, completedActions) => {
+  if (facultyMode) return <FacultyOsce onExit={() => setFacultyMode(false)} onAttempt={(id, score, durationSeconds, actionLog) => {
     if (!user) return;
     const item = stationById(id);
-    const actionLog = item.actions.map((action) => ({ action_id: action.id, label: action.label, category: action.category, weight: action.weight, critical: action.critical ?? false, status: completedActions.includes(action.id) ? 'done' : 'skipped', note: null }));
-    void supabase.from('osce_station_sessions').insert({ user_id: user.id, station_id: id, station_title: item.title, mode: 'exam', duration_seconds: durationSeconds, score, action_log }).select('id, station_title, mode, score, duration_seconds, created_at').single().then(({ data, error }) => {
+    void supabase.from('osce_station_sessions').insert({ user_id: user.id, station_id: id, station_title: item.title, mode: 'exam', duration_seconds: durationSeconds, score, action_log: actionLog }).select('id, station_title, mode, score, duration_seconds, created_at').single().then(({ data, error }) => {
       setSaveMessage(error ? 'Não foi possível salvar esta tentativa no histórico.' : 'Tentativa OSCE salva no histórico.');
       if (data) setAttempts((current) => [data as Attempt, ...current].slice(0, 8));
     });
-  }} initialStationId={selectedId} />;
+  }} initialStationId={selectedId} saveMessage={saveMessage} />;
 
   if (!active) return <main className="page osce-page">
     <div className="page-heading"><div><div className="flex items-center gap-2"><span className="env-icon"><Stethoscope/></span><span className="tag">TREINAMENTO PRÁTICO</span></div><h1 className="mt-3">Estações OSCE</h1><p className="subtext">Pratique ações em sequência, com registro de desempenho e feedback por competência.</p></div></div>
