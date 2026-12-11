@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## App architecture
+- Keep the shared medical shell and in-memory session provider in the root route so navigation preserves frontend-only practice history.
+- Keep demo cases and deterministic patient replies in a browser-safe simulation module; no external service is connected at this stage.
+- Define visual roles in the global stylesheet and use design-system buttons so all pages retain a consistent clinical identity.

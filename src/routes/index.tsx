@@ -1,23 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
-
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
-export const Route = createFileRoute("/")({
-  component: Index,
-});
-
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
-  return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
-  );
-}
+import { createFileRoute, Link } from '@tanstack/react-router';
+import { ArrowRight, Plus, Hospital, HeartHandshake, Siren, Clock3, BookOpen, Sparkles } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { environments } from '@/lib/simulation';
+import { Stats, SessionsTable, Skills, SectionLink, PageFooter } from '@/components/medical/dashboard-parts';
+import consultation from '@/assets/consultation.asset.json';
+export const Route=createFileRoute('/')({head:()=>({meta:[{title:'Clínica Virtual | Seu espaço de prática médica'},{name:'description',content:'Pratique atendimentos médicos em UBS, OSC e Emergência. Seu espaço de aprendizado clínico para estudantes e profissionais.'},{property:'og:title',content:'Clínica Virtual | Prática médica'},{property:'og:description',content:'Simulações de atendimento, aprendizado e evolução clínica.'},{property:'og:type',content:'website'},{name:'twitter:card',content:'summary_large_image'}]}),component:Dashboard});
+function Dashboard(){return <main className="page"><div className="page-heading"><div><div className="flex items-center gap-2"><h1>Olá, vamos praticar?</h1><span className="text-2xl">👋</span></div><p className="subtext">Cada atendimento é uma oportunidade de se tornar melhor.</p></div><Button className="heading-action" asChild><Link to="/simulacao"><Plus/>Nova simulação</Link></Button></div><Stats/><section className="welcome-banner"><div className="banner-copy"><div className="banner-eyebrow"><Sparkles size={13}/>DA TEORIA À PRÁTICA</div><h2>Clínica Virtual.<br/>Seu próximo atendimento começa aqui.</h2><p>Desenvolva confiança, escuta e raciocínio clínico. Um paciente, uma conversa, um novo aprendizado.</p><Button variant="lime" asChild><Link to="/simulacao">Iniciar um atendimento<ArrowRight size={16}/></Link></Button></div><img src={consultation.url} alt="Médica ouvindo um paciente durante uma consulta" className="banner-image"/></section><section><div className="section-heading"><div><h2>Onde você quer atender hoje?</h2><p className="subtext">Escolha um ambiente e explore diferentes realidades do cuidado.</p></div><span className="tag hidden sm:block">3 ambientes disponíveis</span></div><div className="environment-grid">{environments.map((env,index)=>{const Icon=index===0?Hospital:index===1?HeartHandshake:Siren;return <article className="environment-card" key={env.id}><div className="env-top"><div className={`env-icon ${env.id}`}><Icon size={23}/></div><span className="tag">{index===0?'Atenção primária':index===1?'Cuidado comunitário':'Urgência'}</span></div><h3>{env.name} <span className="font-normal text-muted-foreground text-xs">{index===0?'· Unidade Básica de Saúde':index===1?'· Cuidado comunitário':'· Pronto atendimento'}</span></h3><p>{env.description}</p><div className="env-meta"><span><Clock3 size={12}/>{env.duration}</span><span><BookOpen size={12}/>Casos clínicos</span></div><Button asChild variant="outline" className="w-full justify-between"><Link to="/simulacao" search={{ambiente:env.id}}>Simular atendimento<ArrowRight size={15}/></Link></Button></article>})}</div></section><div className="lower-grid"><section><div className="section-heading"><h2>Últimas simulações</h2><SectionLink to="/historico">Ver histórico</SectionLink></div><SessionsTable limit={3}/></section><section><div className="section-heading"><h2>Sua evolução</h2><SectionLink to="/desempenho">Ver detalhes</SectionLink></div><Skills/></section></div><PageFooter/></main>}
