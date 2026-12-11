@@ -1,6 +1,6 @@
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
-import { LayoutDashboard, MessagesSquare, History, ChartNoAxesCombined, Stethoscope, Hospital, HeartHandshake, Siren, PanelLeft, ArrowUpRight, Bell, GraduationCap, X, LogOut } from 'lucide-react';
+import { LayoutDashboard, MessagesSquare, History, ChartNoAxesCombined, Stethoscope, Hospital, HeartHandshake, Siren, PanelLeft, ArrowUpRight, Bell, GraduationCap, X, LogOut, ClipboardCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { environments } from '@/lib/simulation';
 import { useAuth } from '@/components/auth-provider';
@@ -15,8 +15,8 @@ export function AppShell({children}:{children:React.ReactNode}) {
  useEffect(()=>{if(!loading&&!user&&pathname!=='/login')void navigate({to:'/login'});else if(!loading&&user&&pathname==='/login')void navigate({to:'/'})},[loading,user,pathname,navigate]);
  if(pathname==='/login')return <>{children}</>;
  if(loading||!user)return <main className="page"><p className="subtext">Carregando sua conta…</p></main>;
- const titles:Record<string,string>={'/':'Visão geral','/simulacao':'Simulação de atendimento','/historico':'Histórico de simulações','/desempenho':'Meu desempenho'};
- const nav=[{to:'/' as const,label:'Visão geral',icon:LayoutDashboard},{to:'/simulacao' as const,label:'Nova simulação',icon:MessagesSquare},{to:'/historico' as const,label:'Histórico',icon:History},{to:'/desempenho' as const,label:'Meu desempenho',icon:ChartNoAxesCombined}];
+ const titles:Record<string,string>={'/':'Visão geral','/simulacao':'Simulação de atendimento','/osce':'Treinamento OSCE','/historico':'Histórico de simulações','/desempenho':'Meu desempenho'};
+ const nav=[{to:'/' as const,label:'Visão geral',icon:LayoutDashboard},{to:'/simulacao' as const,label:'Nova simulação',icon:MessagesSquare},{to:'/osce' as const,label:'Treinamento OSCE',icon:ClipboardCheck},{to:'/historico' as const,label:'Histórico',icon:History},{to:'/desempenho' as const,label:'Meu desempenho',icon:ChartNoAxesCombined}];
  const initials=displayName.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]?.toUpperCase()).join('')||'US';
  return <div className="app-shell">
  <aside className={`sidebar ${collapsed?'collapsed':''}`}><Link to="/" className="brand" aria-label="Clínica Virtual início"><span className="brand-mark"><Stethoscope size={23}/></span>{!collapsed&&<span className="text-[18px] leading-tight">Clínica<br/><em>Virtual.</em></span>}</Link>

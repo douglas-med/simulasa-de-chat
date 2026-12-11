@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as DesempenhoRouteImport } from './routes/desempenho'
 import { Route as HistoricoRouteImport } from './routes/historico'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as OsceRouteImport } from './routes/osce'
 import { Route as SimulacaoRouteImport } from './routes/simulacao'
 
 const IndexRoute = IndexRouteImport.update({
@@ -35,6 +36,11 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OsceRoute = OsceRouteImport.update({
+  id: '/osce',
+  path: '/osce',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SimulacaoRoute = SimulacaoRouteImport.update({
   id: '/simulacao',
   path: '/simulacao',
@@ -46,6 +52,7 @@ export interface FileRoutesByFullPath {
   '/desempenho': typeof DesempenhoRoute
   '/historico': typeof HistoricoRoute
   '/login': typeof LoginRoute
+  '/osce': typeof OsceRoute
   '/simulacao': typeof SimulacaoRoute
 }
 export interface FileRoutesByTo {
@@ -53,6 +60,7 @@ export interface FileRoutesByTo {
   '/desempenho': typeof DesempenhoRoute
   '/historico': typeof HistoricoRoute
   '/login': typeof LoginRoute
+  '/osce': typeof OsceRoute
   '/simulacao': typeof SimulacaoRoute
 }
 export interface FileRoutesById {
@@ -61,14 +69,23 @@ export interface FileRoutesById {
   '/desempenho': typeof DesempenhoRoute
   '/historico': typeof HistoricoRoute
   '/login': typeof LoginRoute
+  '/osce': typeof OsceRoute
   '/simulacao': typeof SimulacaoRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/desempenho' | '/historico' | '/login' | '/simulacao'
+  fullPaths:
+    '/' | '/desempenho' | '/historico' | '/login' | '/osce' | '/simulacao'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/desempenho' | '/historico' | '/login' | '/simulacao'
-  id: '__root__' | '/' | '/desempenho' | '/historico' | '/login' | '/simulacao'
+  to: '/' | '/desempenho' | '/historico' | '/login' | '/osce' | '/simulacao'
+  id:
+    | '__root__'
+    | '/'
+    | '/desempenho'
+    | '/historico'
+    | '/login'
+    | '/osce'
+    | '/simulacao'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -76,6 +93,7 @@ export interface RootRouteChildren {
   DesempenhoRoute: typeof DesempenhoRoute
   HistoricoRoute: typeof HistoricoRoute
   LoginRoute: typeof LoginRoute
+  OsceRoute: typeof OsceRoute
   SimulacaoRoute: typeof SimulacaoRoute
 }
 
@@ -109,6 +127,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/osce': {
+      id: '/osce'
+      path: '/osce'
+      fullPath: '/osce'
+      preLoaderRoute: typeof OsceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/simulacao': {
       id: '/simulacao'
       path: '/simulacao'
@@ -124,6 +149,7 @@ const rootRouteChildren: RootRouteChildren = {
   DesempenhoRoute: DesempenhoRoute,
   HistoricoRoute: HistoricoRoute,
   LoginRoute: LoginRoute,
+  OsceRoute: OsceRoute,
   SimulacaoRoute: SimulacaoRoute,
 }
 export const routeTree = rootRouteImport
