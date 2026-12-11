@@ -104,7 +104,7 @@ async function transcribe(audio: File, apiKey: string) {
   return result.text.trim().slice(0, 4000)
 }
 
-const voiceIds: Record<string, string> = { Rachel: '21m00Tcm4TlvDq8ikWAM', Adam: 'pNInz6obpgDQGcFmaJgB' }
+const voiceIds: Record<string, string> = { Rachel: 'm151rjrbWXbBqyq56tly', Adam: 'pNInz6obpgDQGcFmaJgB' }
 
 async function synthesize(text: string, voice: string, apiKey: string) {
   let response: Response | undefined
