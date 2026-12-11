@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/components/auth-provider';
 import { supabase } from '@/integrations/supabase/client';
 import { osceStations, stationById, type OsceMode } from '@/lib/osce';
+import { FacultyOsce } from '@/components/medical/faculty-osce';
 import '@/components/medical/osce.css';
 
 export const Route = createFileRoute('/osce')({
@@ -24,6 +25,7 @@ function OscePage() {
   const navigate = useNavigate();
   const [active, setActive] = useState(false);
   const [mode, setMode] = useState<OsceMode>('training');
+  const [facultyMode, setFacultyMode] = useState(false);
   const [selectedId, setSelectedId] = useState(stationId ?? 'preventivo');
   const station = stationById(selectedId)!;
   const [variant, setVariant] = useState(0);
@@ -212,9 +214,19 @@ function OscePage() {
     void navigate({ to: '/osce', search: { station: id } });
   }
 
+  if (facultyMode) return <FacultyOsce onExit={() => setFacultyMode(false)} onAttempt={(id, score, durationSeconds, completedActions) => {
+    if (!user) return;
+    const item = stationById(id);
+    const actionLog = item.actions.map((action) => ({ action_id: action.id, label: action.label, category: action.category, weight: action.weight, critical: action.critical ?? false, status: completedActions.includes(action.id) ? 'done' : 'skipped', note: null }));
+    void supabase.from('osce_station_sessions').insert({ user_id: user.id, station_id: id, station_title: item.title, mode: 'exam', duration_seconds: durationSeconds, score, action_log }).select('id, station_title, mode, score, duration_seconds, created_at').single().then(({ data, error }) => {
+      setSaveMessage(error ? 'Não foi possível salvar esta tentativa no histórico.' : 'Tentativa OSCE salva no histórico.');
+      if (data) setAttempts((current) => [data as Attempt, ...current].slice(0, 8));
+    });
+  }} initialStationId={selectedId} />;
+
   if (!active) return <main className="page osce-page">
     <div className="page-heading"><div><div className="flex items-center gap-2"><span className="env-icon"><Stethoscope/></span><span className="tag">TREINAMENTO PRÁTICO</span></div><h1 className="mt-3">Estações OSCE</h1><p className="subtext">Pratique ações em sequência, com registro de desempenho e feedback por competência.</p></div></div>
-    <section className="osce-mode-row"><button type="button" onClick={() => setMode('training')} className={`osce-mode ${mode === 'training' ? 'selected' : ''}`}><HeartPulse/><span><strong>Modo treinamento</strong><small>Orientações após cada etapa, sem pressão de tempo.</small></span></button><button type="button" onClick={() => setMode('exam')} className={`osce-mode ${mode === 'exam' ? 'selected' : ''}`}><Clock3/><span><strong>Modo prova</strong><small>Sem dicas durante a execução; feedback somente ao finalizar.</small></span></button></section>
+    <section className="osce-mode-row"><button type="button" onClick={() => { setMode('training'); setFacultyMode(false); }} className={`osce-mode ${mode === 'training' ? 'selected' : ''}`}><HeartPulse/><span><strong>Modo treinamento</strong><small>Orientações após cada etapa, sem pressão de tempo.</small></span></button><button type="button" onClick={() => setFacultyMode(true)} className="osce-mode"><Clock3/><span><strong>OSCE fiel · 10º período</strong><small>Simulado em rodízio: 1 minuto de leitura, 5 minutos de execução e 1 minuto de devolutiva por estação.</small></span></button><button type="button" onClick={() => { setMode('exam'); setFacultyMode(false); }} className={`osce-mode ${mode === 'exam' ? 'selected' : ''}`}><ClipboardCheck/><span><strong>Modo prova anterior</strong><small>Modo de estação com registro manual e cronômetro crescente.</small></span></button></section>
     <div className="section-heading mt-7"><div><h2>Escolha uma estação</h2><p className="subtext">Conteúdos educacionais baseados nas pistas compartilhadas; não confirmam a próxima prova.</p></div><span className="tag">{osceStations.length} estações</span></div>
     <div className="osce-station-grid">{osceStations.map((item, index) => <button className={`osce-station-card ${selectedId === item.id ? 'selected' : ''}`} key={item.id} onClick={() => changeStation(item.id)}><span className="tag">{mode === 'exam' ? 'Estação OSCE' : item.category}</span><strong>{mode === 'exam' ? `Estação ${String(index + 1).padStart(2, '0')}` : item.title}</strong><span>{mode === 'exam' ? 'Caso clínico reservado' : `${item.actions.length} ações avaliáveis`}</span></button>)}</div>
     <section className="osce-start-card mt-6"><div><span className="tag">{mode === 'exam' ? 'Estação OSCE' : station.category}</span><h2 className="mt-2">{mode === 'exam' ? 'Estação selecionada' : station.title}</h2><p>{mode === 'exam' ? 'Leia as instruções da porta e conduza o atendimento. Diagnóstico e critérios de avaliação ficam reservados até a finalização.' : station.door}</p></div>{station.variants && <label className="osce-variant">Variação clínica<select value={variant} onChange={(event) => setVariant(Number(event.target.value))}>{station.variants.map((item, index) => <option key={item.label} value={index}>{mode === 'exam' ? `Variação ${String.fromCharCode(65 + index)}` : item.label}</option>)}</select></label>}<Button onClick={start}><ClipboardCheck/>Iniciar {mode === 'exam' ? 'estação de prova' : 'treinamento'}</Button></section>

@@ -1,4 +1,4 @@
-.osce-page { padding-bottom: 40px; }
+.osce-page { padding-bottom:40px; }
 .osce-mode-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
 .osce-mode { display:flex; align-items:flex-start; gap:14px; text-align:left; padding:19px; border:1px solid var(--border); border-radius:8px; background:var(--card); color:var(--foreground); cursor:pointer; }
 .osce-mode svg { color:var(--primary); flex:none; }
@@ -31,7 +31,7 @@
 .osce-chat-line.student { align-self:flex-end; color:var(--primary-foreground); background:var(--primary); }
 .osce-chat-line.student span { color:inherit; opacity:.75; }
 .osce-chat-form { display:flex; gap:8px; }
-.osce-chat-form input,.osce-measure-inputs input { min-width:0; flex:1; padding:9px 11px; border:1px solid var(--border); border-radius:6px; background:var(--card); color:var(--foreground); }
+.osce-chat-form input,.osce-measure-inputs input,.osce-setting input[type=number] { min-width:0; flex:1; padding:9px 11px; border:1px solid var(--border); border-radius:6px; background:var(--card); color:var(--foreground); }
 .osce-actions .section-heading { margin-bottom:12px; }
 .osce-action-group { border-top:1px solid var(--border); padding:14px 0 4px; }
 .osce-action-group h3 { margin:0 0 8px; color:var(--primary); font-size:12px; }
@@ -67,6 +67,12 @@
 .osce-measure-inputs label { display:grid; gap:5px; color:var(--muted-foreground); font-size:10px; }
 .osce-measure-inputs input { width:120px; }
 .osce-bmi { font-size:14px; font-weight:700; padding:9px; }
+.osce-setting { display:flex; align-items:center; gap:8px; padding:5px 0; color:var(--muted-foreground); font-size:12px; }
+.osce-setting input[type=number] { max-width:80px; }
+.faculty-tasks { padding-left:22px; line-height:1.8; }
+.osce-beep { margin:10px 0; padding:10px 14px; border-radius:7px; background:var(--soft-teal); color:var(--primary); font-size:12px; }
+.clock-hidden { color:var(--muted-foreground); }
+.osce-patient-box input { flex:1; padding:9px 11px; border:1px solid var(--border); border-radius:6px; background:var(--card); color:var(--foreground); }
 @media(max-width:1000px) { .osce-layout { grid-template-columns:minmax(0,1fr) 245px; } .osce-station-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:760px) { .osce-layout { grid-template-columns:1fr; } .osce-aside { position:static; grid-row:1; } .osce-mode-row { grid-template-columns:1fr; } .osce-start-card { align-items:stretch; flex-direction:column; } .osce-variant { min-width:0; } .osce-action-row { align-items:flex-start; flex-direction:column; } .osce-action-buttons { justify-content:flex-start; } }
 @media(max-width:500px) { .osce-station-grid { grid-template-columns:1fr; } .osce-station-card { min-height:0; } .osce-page .page-heading { align-items:flex-start; } .osce-measure-inputs { align-items:stretch; flex-direction:column; } .osce-measure-inputs input { width:100%; } }
