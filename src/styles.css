@@ -109,4 +109,13 @@ table { border-collapse:collapse; width:100%; text-align:left; white-space:nowra
 @media(max-width:1100px) { .sidebar { width:210px; } .app-body { margin-left:210px; } .page { padding:28px 24px; } .topbar { padding:0 24px; } .stat-card { padding:16px; } .environment-card { padding:18px; } .chat-layout { grid-template-columns:minmax(0,1fr) 220px; } .lower-grid { grid-template-columns:1.4fr 1fr; } }
 @media(max-width:800px) { .sidebar { top:66px; width:230px; box-shadow:var(--shadow-soft); } .sidebar.collapsed { width:0; padding:0; overflow:hidden; border:0; } .app-body, .app-body.is-collapsed { margin-left:0; } .topbar { height:66px; padding:0 20px; } .page { padding:25px 20px; } .stats-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .environment-grid { grid-template-columns:1fr; } .environment-card p { min-height:0; } .lower-grid { grid-template-columns:minmax(0,1fr); } .welcome-banner { grid-template-columns:1fr 0.8fr; } .banner-copy { padding:24px; } .banner-copy h2 { font-size:22px; } .chat-layout { grid-template-columns:1fr; } .patient-panel { order:-1; } .patient-details { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; } .patient-panel { padding:16px; } .patient-panel .clinical-note { display:none; } .chat-panel { height:650px; } .demo-badge { display:none; } }
 @media(max-width:500px) { h1 { font-size:24px; } .page-heading { align-items:flex-start; } .page-heading .heading-action { display:none; } .welcome-banner { grid-template-columns:1fr; } .banner-image { height:150px; min-height:150px; object-position:center 40%; } .banner-copy { padding:24px; } .stat-value { font-size:26px; } .topbar-actions { gap:10px; } .page-footer { gap:15px; font-size:9px; } .chat-messages { padding:18px 12px; } .chat-message { max-width:95%; } .chat-compose { padding:14px 12px; } .section-heading p { font-size:11px; } }
+.sidebar-backdrop { position:fixed; inset:0; z-index:45; border:0; background:oklch(.2 .03 180 / .45); cursor:pointer; animation:fade-in .18s ease-out; }
+.popover-backdrop { position:fixed; inset:0; z-index:35; border:0; background:transparent; cursor:default; }
+@keyframes fade-in { from { opacity:0; } to { opacity:1; } }
+@media(max-width:1024px) {
+ .app-body, .app-body.is-collapsed { margin-left:0; }
+ .sidebar.overlay, .sidebar.overlay.collapsed { top:0; width:min(290px,86vw); padding:30px 18px 20px; z-index:50; overflow-y:auto; border-right:1px solid var(--border); transition:transform .22s ease; box-shadow:none; }
+ .sidebar.overlay { box-shadow:0 0 40px oklch(.2 .03 180 / .25); }
+ .sidebar.overlay.collapsed { transform:translateX(-105%); box-shadow:none; }
+}
 @media(prefers-reduced-motion:reduce) { *, *::before, *::after { transition:none!important; animation:none!important; } }
