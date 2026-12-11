@@ -8,6 +8,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useAuth } from '@/components/auth-provider';
 import { supabase } from '@/integrations/supabase/client';
 import { functionErrorMessage } from '@/lib/functionError';
+import { speakInChunks, stopSpeech, type SpeechClip } from '@/lib/speech';
 import { stationById, type OsceMode } from '@/lib/osce';
 import { FacultyOsce } from '@/components/medical/faculty-osce';
 import { OsceChat, type ChatLine } from '@/components/medical/osce-chat';
@@ -55,7 +56,7 @@ function OscePage() {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
-  useEffect(() => () => { streamRef.current?.getTracks().forEach((track) => track.stop()); }, []);
+  useEffect(() => () => { streamRef.current?.getTracks().forEach((track) => track.stop()); stopSpeech(); }, []);
   useEffect(() => {
     if (!user) { setAttempts([]); return; }
     void supabase.from('osce_station_sessions').select('id, station_title, mode, score, duration_seconds, created_at').eq('user_id', user.id).order('created_at', { ascending: false }).limit(8).then(({ data }) => setAttempts((data ?? []) as Attempt[]));
@@ -101,38 +102,42 @@ function OscePage() {
     const correct = !item.expected || answer === item.expected;
     record(actionId, correct ? 'done' : 'wrong', answer);
   }
-  function buildAiForm(audio?: Blob) {
+  function scenarioText() { return station.variants?.[variant]?.scenario ?? station.scenario; }
+  function buildVoiceForm(audio: Blob) {
     const form = new FormData();
+    form.set('task', 'reply');
     form.set('stationId', station.id);
     form.set('patient', station.patient);
-    form.set('scenario', station.variants?.[variant]?.scenario ?? station.scenario);
-    form.set('mode', mode);
-    form.set('actions', JSON.stringify(station.actions.map((item) => ({ id: item.id, label: item.label, category: item.category }))));
-    form.set('completedActionIds', JSON.stringify(logs.map((item) => item.actionId)));
+    form.set('scenario', scenarioText());
     form.set('messages', JSON.stringify(chat.slice(-29)));
-    if (audio) form.set('audio', audio, `recording.${audio.type.includes('mp4') ? 'm4a' : 'webm'}`);
+    form.set('audio', audio, `recording.${audio.type.includes('mp4') ? 'm4a' : 'webm'}`);
     return form;
   }
-  async function playPatientAudio(data: { audio?: string; audioContentType?: string }) {
-    if (!data.audio) { setVoiceError('A resposta ficou disponível em texto, mas o áudio está indisponível.'); return; }
-    const binary = atob(data.audio);
-    const bytes = new Uint8Array(binary.length);
-    for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
-    const url = URL.createObjectURL(new Blob([bytes], { type: data.audioContentType ?? 'audio/mpeg' }));
-    const player = new Audio(url);
-    player.onended = () => URL.revokeObjectURL(url);
-    player.onerror = () => URL.revokeObjectURL(url);
-    try { await player.play(); } catch { URL.revokeObjectURL(url); }
+  async function synthesizeChunk(text: string) {
+    const { data, error } = await supabase.functions.invoke('osce-coach', { body: { task: 'speak', stationId: station.id, patient: station.patient, text } });
+    if (error || !data?.audio) return null;
+    return data as SpeechClip;
   }
-  function applyAiResult(data: { reply: string; actions?: { id: string; status: Log['status']; evidence: string }[] }, studentMessages: ChatLine[]) {
-    setChat((current) => [...current, { role: 'patient', text: data.reply }]);
+  async function speak(text: string) {
+    const ok = await speakInChunks(text, synthesizeChunk);
+    if (!ok) setVoiceError('A resposta ficou disponível em texto, mas o áudio está indisponível.');
+  }
+  function applyUpdates(updates: { id: string; status: Log['status']; evidence: string }[], studentMessages: ChatLine[]) {
     const allowed = new Set(station.actions.map((item) => item.id));
-    for (const update of data.actions ?? []) {
-      const exactEvidence = studentMessages.some((entry) => entry.role === 'student' && entry.text.includes(update.evidence));
-      if (allowed.has(update.id) && !recorded.has(update.id) && exactEvidence && ['done', 'partial', 'wrong'].includes(update.status)) {
-        record(update.id, update.status, `Evidência verbal: ${update.evidence}`);
-      }
-    }
+    const valid = updates.filter((update) => allowed.has(update.id) && ['done', 'partial', 'wrong'].includes(update.status) && studentMessages.some((entry) => entry.role === 'student' && entry.text.includes(update.evidence)));
+    if (!valid.length) return;
+    setLogs((current) => {
+      const taken = new Set(current.map((entry) => entry.actionId));
+      const added = valid.filter((update) => !taken.has(update.id)).map((update) => ({ actionId: update.id, status: update.status, note: `Evidência verbal: ${update.evidence}` }));
+      return added.length ? [...current, ...added] : current;
+    });
+  }
+  // Avaliação do checklist roda em segundo plano, sem atrasar a fala do paciente.
+  async function evaluateInBackground(conversation: ChatLine[], completedIds: string[]) {
+    try {
+      const { data, error } = await supabase.functions.invoke('osce-coach', { body: { task: 'evaluate', stationId: station.id, patient: station.patient, scenario: scenarioText(), actions: station.actions.map((item) => ({ id: item.id, label: item.label, category: item.category })), completedActionIds: completedIds, messages: conversation.slice(-12) } });
+      if (!error && Array.isArray(data?.actions)) applyUpdates(data.actions, conversation);
+    } catch { /* o checklist continua manual */ }
   }
   async function talk() {
     const text = message.trim();
@@ -143,44 +148,37 @@ function OscePage() {
     setAiPending(true);
     setAiError('');
     try {
-      const { data, error } = await supabase.functions.invoke('osce-coach', { body: { stationId: station.id, patient: station.patient, scenario: station.variants?.[variant]?.scenario ?? station.scenario, mode, actions: station.actions.map((item) => ({ id: item.id, label: item.label, category: item.category })), completedActionIds: logs.map((item) => item.actionId), messages: conversation } });
+      const { data, error } = await supabase.functions.invoke('osce-coach', { body: { task: 'reply', stationId: station.id, patient: station.patient, scenario: scenarioText(), messages: conversation } });
       if (error) throw new Error(await functionErrorMessage(error, 'Não foi possível continuar a conversa com IA.'));
-      if (typeof data?.reply !== 'string' || !Array.isArray(data?.actions)) throw new Error(data?.error ?? 'A IA retornou uma resposta inválida.');
-      applyAiResult(data, conversation);
-      if (patientAudio) void playPatientAudioFromText(data.reply);
+      if (typeof data?.reply !== 'string') throw new Error(data?.error ?? 'A IA retornou uma resposta inválida.');
+      setChat((current) => [...current, { role: 'patient', text: data.reply }]);
+      setAiPending(false);
+      void evaluateInBackground(conversation, logs.map((item) => item.actionId));
+      if (patientAudio) void speak(data.reply);
     } catch (reason) {
       setAiError(reason instanceof Error ? reason.message : 'Não foi possível continuar a conversa com IA.');
       const hit = station.patientReplies.find((item) => item.match.test(text));
       setChat((current) => [...current, { role: 'patient', text: hit?.reply ?? 'A paciente escuta e aguarda que você continue a avaliação.' }]);
     } finally { setAiPending(false); }
   }
-  async function playPatientAudioFromText(text: string) {
-    try {
-      const speechForm = buildAiForm();
-      speechForm.set('speakOnly', 'true');
-      speechForm.set('text', text);
-      const { data, error } = await supabase.functions.invoke('osce-coach', { body: speechForm });
-      if (error) throw error;
-      if (data?.audio) await playPatientAudio(data);
-      else setVoiceError('O áudio da resposta está indisponível.');
-    } catch { setVoiceError('O áudio da resposta está indisponível.'); }
-  }
   async function sendVoice(audio: Blob) {
     setVoicePending(true); setVoiceError('');
     try {
-      const { data, error } = await supabase.functions.invoke('osce-coach', { body: buildAiForm(audio) });
+      const { data, error } = await supabase.functions.invoke('osce-coach', { body: buildVoiceForm(audio) });
       if (error) throw new Error(await functionErrorMessage(error, 'Não foi possível processar o áudio. Tente gravar novamente.'));
       if (typeof data?.transcript !== 'string' || typeof data?.reply !== 'string') throw new Error(data?.error ?? 'A resposta de voz ficou indisponível.');
       const conversation = [...chat, { role: 'student' as const, text: data.transcript }];
-      setChat(conversation);
-      applyAiResult(data, conversation);
-      await playPatientAudio(data);
+      setChat([...conversation, { role: 'patient', text: data.reply }]);
+      setVoicePending(false);
+      void evaluateInBackground(conversation, logs.map((item) => item.actionId));
+      if (patientAudio) void speak(data.reply);
     } catch (reason) { setVoiceError(reason instanceof Error ? reason.message : 'Não foi possível processar o áudio.'); }
     finally { setVoicePending(false); }
   }
   async function toggleRecording() {
     if (recording) { setRecording(false); recorderRef.current?.stop(); return; }
     if (voicePending || aiPending || finished) return;
+    stopSpeech();
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { setVoiceError('Este navegador não oferece gravação de áudio. Escreva sua mensagem.'); return; }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -198,6 +196,7 @@ function OscePage() {
     setConfirm(null);
     if (finished || aiPending || voicePending || recording) return;
     setFinished(true);
+    stopSpeech();
     if (!user) return;
     const durationSeconds = seconds;
     const actionLog = station.actions.map((item) => {
@@ -209,6 +208,7 @@ function OscePage() {
     if (data) setAttempts((current) => [data as Attempt, ...current].slice(0, 8));
   }
   function leaveStation() {
+    stopSpeech();
     if (recording) { recorderRef.current?.stop(); setRecording(false); }
     setConfirm(null); setActive(false); setFinished(false); setLogs([]); setSeconds(0); setChat([]);
   }

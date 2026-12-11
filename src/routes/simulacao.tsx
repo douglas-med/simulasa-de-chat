@@ -6,6 +6,7 @@ import { environments, getEnvironment, type EnvironmentId } from '@/lib/simulati
 import { useSessions } from '@/components/medical/session-context';
 import { supabase } from '@/integrations/supabase/client';
 import { functionErrorMessage } from '@/lib/functionError';
+import { speakInChunks, stopSpeech, type SpeechClip } from '@/lib/speech';
 
 const caseIds: Record<EnvironmentId, string> = {
   ubs: 'ubs-cefaleia-01',
@@ -23,33 +24,33 @@ function Chat({environment}:{environment:EnvironmentId}){
  const [messages,setMessages]=useState<ChatMessage[]>([{id:0,role:'patient',text:env.opening}]);const [draft,setDraft]=useState('');const [finished,setFinished]=useState(false);const [pending,setPending]=useState(false);const [recording,setRecording]=useState(false);const [error,setError]=useState('');const [assessment,setAssessment]=useState<Assessment|null>(null);const [seconds,setSeconds]=useState(0);const messagesRef=useRef<HTMLDivElement>(null);const recorderRef=useRef<MediaRecorder|null>(null);const streamRef=useRef<MediaStream|null>(null);
  useEffect(()=>{if(finished)return;const timer=setInterval(()=>setSeconds(value=>value+1),1000);return()=>clearInterval(timer)},[finished]);
  useEffect(()=>{messagesRef.current?.scrollTo({top:messagesRef.current.scrollHeight,behavior:'smooth'})},[messages,pending,error,assessment]);
- useEffect(()=>()=>{streamRef.current?.getTracks().forEach(track=>track.stop())},[]);
- async function callAI(action:'reply',conversation:ChatMessage[]):Promise<{reply:string;audio?:string;audioContentType?:string}>;
+ useEffect(()=>()=>{streamRef.current?.getTracks().forEach(track=>track.stop());stopSpeech()},[]);
+ async function callAI(action:'reply',conversation:ChatMessage[]):Promise<{reply:string}>;
  async function callAI(action:'assess',conversation:ChatMessage[]):Promise<Assessment>;
- async function callAI(action:'reply'|'assess',conversation:ChatMessage[]):Promise<{reply:string;audio?:string;audioContentType?:string}|Assessment>{
+ async function callAI(action:'reply'|'assess',conversation:ChatMessage[]):Promise<{reply:string}|Assessment>{
   const {data,error:invokeError}=await supabase.functions.invoke('simulate-patient',{body:{action,environmentId:environment,caseId:caseIds[environment],patientGender:patientGenders[environment],durationSeconds:seconds,messages:conversation.slice(-30).map(message=>({role:message.role==='user'?'user':'assistant',content:message.text}))}});
   if(invokeError)throw new Error(await functionErrorMessage(invokeError,'A IA não conseguiu responder agora. Tente novamente.'));
-  if(action==='reply'&&typeof data?.reply==='string')return data as {reply:string;audio?:string;audioContentType?:string};
+  if(action==='reply'&&typeof data?.reply==='string')return data as {reply:string};
   if(action==='assess'&&data?.assessment?.competency_scores)return data.assessment as Assessment;
   throw new Error('A IA não retornou uma resposta válida. Tente novamente.');
  }
- async function playAudio(audio?:string,contentType?:string){
-  if(!audio)return;
-  const binary=atob(audio);const bytes=new Uint8Array(binary.length);for(let index=0;index<binary.length;index++)bytes[index]=binary.charCodeAt(index);
-  const url=URL.createObjectURL(new Blob([bytes],{type:contentType??'audio/mpeg'}));const player=new Audio(url);
-  player.onended=()=>URL.revokeObjectURL(url);player.onerror=()=>URL.revokeObjectURL(url);
-  try{await player.play()}catch{URL.revokeObjectURL(url)}
+ async function synthesizeChunk(text:string):Promise<SpeechClip|null>{
+  const {data,error:invokeError}=await supabase.functions.invoke('simulate-patient',{body:{action:'speak',environmentId:environment,caseId:caseIds[environment],patientGender:patientGenders[environment],text}});
+  return invokeError||!data?.audio?null:data as SpeechClip;
  }
+ async function speak(text:string){const ok=await speakInChunks(text,synthesizeChunk);if(!ok)setError('A resposta foi exibida em texto, mas o áudio está indisponível.')}
  async function send(text=draft){
   const content=text.trim();if(!content||finished||pending)return;
+  stopSpeech();
   const nextMessages=[...messages,{id:Date.now(),role:'user' as const,text:content}];
   setMessages(nextMessages);setDraft('');setPending(true);setError('');
-  try{const result=await callAI('reply',nextMessages);setMessages(previous=>[...previous,{id:Date.now()+1,role:'patient',text:result.reply}]);await playAudio(result.audio,result.audioContentType);if(!result.audio)setError('A resposta foi exibida em texto, mas o áudio está indisponível.');}
+  try{const result=await callAI('reply',nextMessages);setMessages(previous=>[...previous,{id:Date.now()+1,role:'patient',text:result.reply}]);setPending(false);void speak(result.reply);}
   catch(reason){setError(reason instanceof Error?reason.message:'Não foi possível receber resposta da IA.');}
   finally{setPending(false);}
  }
  async function startRecording(){
   if(recording||pending||finished)return;
+  stopSpeech();
   if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){setError('Este navegador não oferece gravação de áudio. Escreva sua mensagem.');return;}
   try{
    const stream=await navigator.mediaDevices.getUserMedia({audio:true});streamRef.current=stream;
@@ -63,11 +64,11 @@ function Chat({environment}:{environment:EnvironmentId}){
  async function sendVoice(audio:Blob){
   setPending(true);setError('');
   try{
-   const form=new FormData();form.set('audio',audio,`recording.${audio.type.includes('mp4')?'m4a':'webm'}`);form.set('environmentId',environment);form.set('caseId',caseIds[environment]);form.set('patientGender',patientGenders[environment]);form.set('messages',JSON.stringify(messages.slice(-29).map(message=>({role:message.role==='user'?'user':'assistant',content:message.text}))));
+   const form=new FormData();form.set('task','reply');form.set('audio',audio,`recording.${audio.type.includes('mp4')?'m4a':'webm'}`);form.set('environmentId',environment);form.set('caseId',caseIds[environment]);form.set('patientGender',patientGenders[environment]);form.set('messages',JSON.stringify(messages.slice(-29).map(message=>({role:message.role==='user'?'user':'assistant',content:message.text}))));
    const {data,error:invokeError}=await supabase.functions.invoke('patient-voice',{body:form});
    if(invokeError)throw new Error(await functionErrorMessage(invokeError,'Não foi possível processar o áudio. Tente gravar novamente.'));
    if(typeof data?.transcript!=='string'||typeof data?.reply!=='string')throw new Error(data?.error??'A resposta de voz ficou indisponível.');
-   setMessages(previous=>[...previous,{id:Date.now(),role:'user',text:data.transcript},{id:Date.now()+1,role:'patient',text:data.reply}]);await playAudio(data.audio,data.audioContentType);
+   setMessages(previous=>[...previous,{id:Date.now(),role:'user',text:data.transcript},{id:Date.now()+1,role:'patient',text:data.reply}]);setPending(false);void speak(data.reply);
   }catch(reason){setError(reason instanceof Error?reason.message:'Não foi possível processar o áudio.');}
   finally{setPending(false);}
  }
