@@ -28,25 +28,12 @@ function playClip(clip: SpeechClip) {
   });
 }
 
-// O primeiro trecho é curto para a voz começar cedo; o restante é sintetizado em paralelo.
-export function splitForSpeech(text: string) {
-  const clean = text.trim();
-  const match = clean.match(/^(.{20,}?[.!?…])\s+(.+)$/s);
-  return match?.[1] && match[2] ? [match[1], match[2]] : [clean];
-}
-
-/** Sintetiza os trechos em paralelo e toca em ordem. Retorna false se algum trecho falhou. */
-export async function speakInChunks(text: string, synthesize: (chunk: string) => Promise<SpeechClip | null>) {
+export async function speakText(text: string, synthesize: (text: string) => Promise<SpeechClip | null>) {
   stopSpeech();
   const token = currentToken;
-  const requests = splitForSpeech(text).map((chunk) => synthesize(chunk).catch(() => null));
-  let allPlayed = true;
-  for (const request of requests) {
-    const clip = await request;
-    if (token !== currentToken) return true;
-    if (!clip?.audio) { allPlayed = false; continue; }
-    await playClip(clip);
-    if (token !== currentToken) return true;
-  }
-  return allPlayed;
+  const clip = await synthesize(text.trim()).catch(() => null);
+  if (token !== currentToken) return true;
+  if (!clip?.audio) return false;
+  await playClip(clip);
+  return token === currentToken;
 }

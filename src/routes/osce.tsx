@@ -8,7 +8,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useAuth } from '@/components/auth-provider';
 import { supabase } from '@/integrations/supabase/client';
 import { functionErrorMessage } from '@/lib/functionError';
-import { speakInChunks, stopSpeech, type SpeechClip } from '@/lib/speech';
+import { speakText, stopSpeech, type SpeechClip } from '@/lib/speech';
 import { stationById, type OsceMode } from '@/lib/osce';
 import { FacultyOsce } from '@/components/medical/faculty-osce';
 import { OsceChat, type ChatLine } from '@/components/medical/osce-chat';
@@ -119,7 +119,7 @@ function OscePage() {
     return data as SpeechClip;
   }
   async function speak(text: string) {
-    const ok = await speakInChunks(text, synthesizeChunk);
+    const ok = await speakText(text, synthesizeChunk);
     if (!ok) setVoiceError('A resposta ficou disponível em texto, mas o áudio está indisponível.');
   }
   function applyUpdates(updates: { id: string; status: Log['status']; evidence: string }[], studentMessages: ChatLine[]) {

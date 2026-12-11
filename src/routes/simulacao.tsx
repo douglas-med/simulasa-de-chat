@@ -6,7 +6,7 @@ import { environments, getEnvironment, type EnvironmentId } from '@/lib/simulati
 import { useSessions } from '@/components/medical/session-context';
 import { supabase } from '@/integrations/supabase/client';
 import { functionErrorMessage } from '@/lib/functionError';
-import { speakInChunks, stopSpeech, type SpeechClip } from '@/lib/speech';
+import { speakText, stopSpeech, type SpeechClip } from '@/lib/speech';
 
 const caseIds: Record<EnvironmentId, string> = {
   ubs: 'ubs-cefaleia-01',
@@ -38,7 +38,7 @@ function Chat({environment}:{environment:EnvironmentId}){
   const {data,error:invokeError}=await supabase.functions.invoke('simulate-patient',{body:{action:'speak',environmentId:environment,caseId:caseIds[environment],patientGender:patientGenders[environment],text}});
   return invokeError||!data?.audio?null:data as SpeechClip;
  }
- async function speak(text:string){const ok=await speakInChunks(text,synthesizeChunk);if(!ok)setError('A resposta foi exibida em texto, mas o áudio está indisponível.')}
+ async function speak(text:string){const ok=await speakText(text,synthesizeChunk);if(!ok)setError('A resposta foi exibida em texto, mas o áudio está indisponível.')}
  async function send(text=draft){
   const content=text.trim();if(!content||finished||pending)return;
   stopSpeech();
