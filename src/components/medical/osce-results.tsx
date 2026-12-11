@@ -17,10 +17,11 @@ type Props = {
   saveMessage: string;
   onRetry: () => void;
   onNewCase: () => void;
+  canSelectNewCase: boolean;
   onBack: () => void;
 };
 
-export function OsceResults({ station, mode, variant, logs, score, seconds, competencies, sequenceIssues, saveMessage, onRetry, onNewCase, onBack }: Props) {
+export function OsceResults({ station, mode, variant, logs, score, seconds, competencies, sequenceIssues, saveMessage, onRetry, onNewCase, canSelectNewCase, onBack }: Props) {
   const [filter, setFilter] = useState('Todos');
   const tone = score >= 80 ? 'good' : score >= 50 ? 'mid' : 'low';
   const headline = score >= 80 ? 'Ótima execução!' : score >= 50 ? 'Bom caminho, falta consolidar' : 'Vale repetir esta estação';
@@ -33,11 +34,14 @@ export function OsceResults({ station, mode, variant, logs, score, seconds, comp
   function explanation(item: (typeof station.actions)[number], log: Log | undefined) {
     const status = log?.status ?? 'skipped';
     const expected = item.id === 'classify' ? expectedClassification : item.expected;
-    const observed = log?.note ? `Registro desta tentativa: ${log.note}.` : status === 'skipped' ? 'Não há registro de que esta etapa tenha sido executada durante a tentativa.' : 'Não foi armazenada evidência textual específica desta etapa.';
-    const reason = item.id === 'classify' && variant?.finding ? `No caso apresentado, os achados foram: ${variant.finding} Classificação esperada para a variante: ${expectedClassification}.` : item.tip;
-    const improvement = item.id === 'explain' && variant?.management ? `Explique o resultado com linguagem simples e informe os próximos passos adequados a este caso: ${variant.management}` : item.id === 'next' && variant?.management ? variant.management : item.tip;
-    return { status, expected, observed, reason, improvement };
+    const finding = variant?.finding ?? variant?.examResult ?? variant?.physicalFindings?.[item.id];
+    const observed = log?.note ? `Evidência registrada nesta tentativa: “${log.note}”.` : status === 'skipped' ? 'Não há evidência registrada de execução nesta tentativa; isso não permite afirmar que a habilidade esteja ausente fora da simulação.' : 'Não foi armazenada evidência específica suficiente para descrever a execução.';
+    const reason = finding ? `Neste caso, os achados relevantes eram: ${finding}${variant?.expectedInterpretation ? ` Interpretação esperada: ${variant.expectedInterpretation}` : ''}` : `${item.tip}${variant?.scenario ? ` Contexto desta variante: ${variant.scenario}` : ''}`;
+    const improvement = item.id === 'explain' && variant?.management ? `Explique em linguagem simples e informe os próximos passos deste caso: ${variant.management}` : item.id === 'next' && variant?.management ? variant.management : item.tip;
+    return { status, expected, observed, reason, improvement, finding };
   }
+
+  const hasResolution = Boolean(variant?.resolution || variant?.finding || variant?.examResult || variant?.physicalFindings || variant?.management);
 
   return (
     <main className="page osce-page">
@@ -52,7 +56,7 @@ export function OsceResults({ station, mode, variant, logs, score, seconds, comp
           <p>{advice}</p>
           <div className="osce-result-actions">
             <Button onClick={onRetry}><RotateCcw />Repetir este caso</Button>
-            {station.variants && <Button variant="outline" onClick={onNewCase}>Novo caso do mesmo tema</Button>}
+            {station.variants && <Button variant="outline" disabled={!canSelectNewCase} onClick={onNewCase}>{canSelectNewCase ? 'Novo caso do mesmo tema' : 'Ainda não há outro caso para este tema'}</Button>}
             <Button variant="outline" onClick={onBack}>Escolher outra estação</Button>
           </div>
         </div>
@@ -61,39 +65,38 @@ export function OsceResults({ station, mode, variant, logs, score, seconds, comp
       <div className="osce-result-grid">
         <section className="osce-panel">
           <h2>Desempenho por competência</h2>
-          <div className="osce-competencies">
-            {competencies.map((item) => (
-              <div key={item.category}>
-                <div className="flex justify-between text-xs"><strong>{item.category}</strong><span>{item.score === null ? 'Sem itens aplicáveis' : `${item.score}%`}</span></div>
-                <Progress value={item.score ?? 0} className="h-2 mt-2" />
-              </div>
-            ))}
-          </div>
+          <div className="osce-competencies">{competencies.map((item) => <div key={item.category}><div className="flex justify-between text-xs"><strong>{item.category}</strong><span>{item.score === null ? 'Sem itens aplicáveis' : `${item.score}%`}</span></div><Progress value={item.score ?? 0} className="h-2 mt-2" /></div>)}</div>
           {sequenceIssues.map((issue) => <div className="critical-label mt-3" key={issue}><ShieldAlert size={12} />{issue}</div>)}
-          {variant?.finding && <details className="osce-resolution mt-4"><summary>Resolução comentada do caso</summary><div><p><strong>Achados disponibilizados:</strong> {variant.finding}</p><p><strong>Interpretação do caso:</strong> {variant.expectedClassification ?? 'Consulte a resolução clínica apropriada.'}</p><p><strong>Conduta prevista:</strong> {variant.management ?? 'Individualizar conforme contexto.'}</p><p><strong>Limitação:</strong> {variant.limitation ?? 'Caso textual educacional, não substitui avaliação clínica.'}</p></div></details>}
+          {hasResolution && <details className="osce-resolution mt-4"><summary>Resolução comentada do caso</summary><div>
+            <p><strong>Resumo:</strong> {variant?.scenario ?? station.scenario}</p>
+            {variant?.patientContext && <p><strong>Contexto relevante:</strong> {variant.patientContext}</p>}
+            {(variant?.finding || variant?.examResult) && <p><strong>Achados disponibilizados:</strong> {variant.finding ?? variant.examResult}</p>}
+            {variant?.physicalFindings && Object.entries(variant.physicalFindings).map(([key, value]) => <p key={key}><strong>{station.actions.find((action) => action.id === key)?.label ?? key}:</strong> {value}</p>)}
+            <p><strong>Interpretação:</strong> {variant?.expectedInterpretation ?? variant?.expectedClassification ?? 'Executar e documentar as competências solicitadas conforme a tarefa desta estação.'}</p>
+            {variant?.management && <p><strong>Conduta:</strong> {variant.management}</p>}
+            {variant?.resolution && <p><strong>Sequência/justificativa:</strong> {variant.resolution}</p>}
+            <p><strong>Limitação e validação:</strong> {variant?.limitation ?? 'Caso textual educacional provisório; não equivale a imagem, diretriz verificada ou revisão profissional.'} {variant?.validation === 'provisional' ? 'Pendente de validação clínica documental.' : ''}</p>
+          </div></details>}
         </section>
 
         <section className="osce-panel">
           <h2>Revisão detalhada por competência</h2>
-          <div className="osce-review-filters" role="group" aria-label="Filtrar feedback">
-            {filters.map((item) => <button key={item} type="button" aria-pressed={filter === item} onClick={() => setFilter(item)}>{item}</button>)}
-          </div>
+          <div className="osce-review-filters" role="group" aria-label="Filtrar feedback">{filters.map((item) => <button key={item} type="button" aria-pressed={filter === item} onClick={() => setFilter(item)}>{item}</button>)}</div>
           <div className="osce-review">
             {visibleRows.map(({ item, log }) => {
               const detail = explanation(item, log);
               const status = detail.status;
-              return (
-                <details className={`osce-review-row status-${status}`} key={item.id}>
-                  <summary><span className="osce-review-mark">{status === 'done' ? <Check size={14} /> : status === 'partial' ? '½' : status === 'na' ? 'N/A' : '!'}</span><span><strong>{item.label}</strong><small>{statusLabels[status]}{detail.expected && item.id === 'classify' ? ` · Gabarito do caso: ${detail.expected}` : ''}</small></span></summary>
-                  <div className="osce-review-detail">
-                    <p><strong>O que era esperado:</strong> {detail.expected ?? item.tip}</p>
-                    <p><strong>O que foi registrado:</strong> {detail.observed}</p>
-                    <p><strong>Por que importa neste caso:</strong> {detail.reason}</p>
-                    {(status !== 'done' || item.id === 'explain' || item.id === 'next') && <p><strong>Como melhorar:</strong> {detail.improvement}</p>}
-                    {item.critical && <p><strong>Segurança:</strong> Etapa marcada como relevante para segurança neste cenário.</p>}
-                  </div>
-                </details>
-              );
+              return <details className={`osce-review-row status-${status}`} key={item.id}>
+                <summary><span className="osce-review-mark">{status === 'done' ? <Check size={14} /> : status === 'partial' ? '½' : status === 'na' ? 'N/A' : '!'}</span><span><strong>{item.label}</strong><small>{statusLabels[status]}{detail.expected && item.id === 'classify' ? ` · Gabarito do caso: ${detail.expected}` : ''}</small></span></summary>
+                <div className="osce-review-detail">
+                  <p><strong>O que era esperado:</strong> {detail.expected ?? item.tip}</p>
+                  <p><strong>O que foi registrado:</strong> {detail.observed}</p>
+                  {detail.finding && <p><strong>Achado específico desta variante:</strong> {detail.finding}</p>}
+                  <p><strong>Por que importa neste caso:</strong> {detail.reason}</p>
+                  {(status !== 'done' || item.id === 'explain' || item.id === 'next') && <p><strong>Como melhorar:</strong> {detail.improvement}</p>}
+                  {item.critical && <p><strong>Segurança:</strong> Etapa identificada como relevante para segurança educacional; a simulação não avalia destreza manual.</p>}
+                </div>
+              </details>;
             })}
             {!visibleRows.length && <p className="subtext">Nenhum item nesta categoria.</p>}
           </div>

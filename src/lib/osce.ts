@@ -1,3 +1,5 @@
+import { stationVariants } from './osce-case-data';
+
 export type OsceMode = 'training' | 'exam';
 export type OsceCategory = 'Ginecologia' | 'Cirurgia' | 'Atenção Primária' | 'Habilidades clínicas';
 export type OsceAction = {
@@ -22,6 +24,12 @@ export type OsceVariant = {
   expectedClassification?: string;
   management?: string;
   patientReply?: string;
+  patientContext?: string;
+  physicalFindings?: Record<string, string>;
+  examResult?: string;
+  expectedInterpretation?: string;
+  resolution?: string;
+  validation?: 'provisional' | 'reference-checked' | 'clinically-reviewed';
 };
 export type OsceStation = {
   id: string;
@@ -267,6 +275,11 @@ export const osceStations: OsceStation[] = [
     patientReplies: [],
   },
 ];
+
+for (const station of osceStations) {
+  const variants = stationVariants[station.id];
+  if (variants) station.variants = variants;
+}
 
 export function stationById(id: string) {
   return osceStations.find((station) => station.id === id) ?? osceStations[0]!;
