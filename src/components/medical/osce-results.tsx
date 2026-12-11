@@ -1,13 +1,14 @@
+import { useState } from 'react';
 import { ArrowLeft, Check, Clock3, RotateCcw, ShieldAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
-import type { OsceMode, OsceStation } from '@/lib/osce';
+import type { OsceMode, OsceStation, OsceVariant } from '@/lib/osce';
 import { formatClock, statusLabels, type Competency, type Log } from './osce-types';
 
 type Props = {
   station: OsceStation;
   mode: OsceMode;
-  variantLabel?: string | undefined;
+  variant?: OsceVariant | undefined;
   logs: Log[];
   score: number;
   seconds: number;
@@ -15,14 +16,28 @@ type Props = {
   sequenceIssues: string[];
   saveMessage: string;
   onRetry: () => void;
+  onNewCase: () => void;
   onBack: () => void;
 };
 
-export function OsceResults({ station, mode, variantLabel, logs, score, seconds, competencies, sequenceIssues, saveMessage, onRetry, onBack }: Props) {
+export function OsceResults({ station, mode, variant, logs, score, seconds, competencies, sequenceIssues, saveMessage, onRetry, onNewCase, onBack }: Props) {
+  const [filter, setFilter] = useState('Todos');
   const tone = score >= 80 ? 'good' : score >= 50 ? 'mid' : 'low';
   const headline = score >= 80 ? 'Ótima execução!' : score >= 50 ? 'Bom caminho, falta consolidar' : 'Vale repetir esta estação';
-  const advice = score >= 80 ? 'Revise apenas as etapas marcadas como parciais, incorretas ou não realizadas.' : 'Revise as etapas críticas e repita a estação para fixar a sequência.';
-  const birads5 = station.id === 'birads' && logs.find((entry) => entry.actionId === 'classify')?.note === 'BI-RADS 5';
+  const advice = score >= 80 ? 'Revise as etapas marcadas como parciais, incorretas ou não realizadas.' : 'Revise as etapas críticas e repita a estação para fixar a sequência.';
+  const filters = ['Todos', 'Acertos', 'Parciais', 'Incorretos', 'Não realizados'];
+  const expectedClassification = variant?.expectedClassification;
+  const rows = station.actions.map((item) => ({ item, log: logs.find((entry) => entry.actionId === item.id) }));
+  const visibleRows = rows.filter(({ log }) => filter === 'Todos' || (filter === 'Acertos' && log?.status === 'done') || (filter === 'Parciais' && log?.status === 'partial') || (filter === 'Incorretos' && log?.status === 'wrong') || (filter === 'Não realizados' && (!log || log.status === 'skipped')));
+
+  function explanation(item: (typeof station.actions)[number], log: Log | undefined) {
+    const status = log?.status ?? 'skipped';
+    const expected = item.id === 'classify' ? expectedClassification : item.expected;
+    const observed = log?.note ? `Registro desta tentativa: ${log.note}.` : status === 'skipped' ? 'Não há registro de que esta etapa tenha sido executada durante a tentativa.' : 'Não foi armazenada evidência textual específica desta etapa.';
+    const reason = item.id === 'classify' && variant?.finding ? `No caso apresentado, os achados foram: ${variant.finding} Classificação esperada para a variante: ${expectedClassification}.` : item.tip;
+    const improvement = item.id === 'explain' && variant?.management ? `Explique o resultado com linguagem simples e informe os próximos passos adequados a este caso: ${variant.management}` : item.id === 'next' && variant?.management ? variant.management : item.tip;
+    return { status, expected, observed, reason, improvement };
+  }
 
   return (
     <main className="page osce-page">
@@ -32,11 +47,12 @@ export function OsceResults({ station, mode, variantLabel, logs, score, seconds,
         <div>
           <span className="tag">RESULTADO · {mode === 'exam' ? 'MODO PROVA' : 'TREINAMENTO'}</span>
           <h1>{headline}</h1>
-          <p>{mode === 'exam' ? station.title : `${station.title} · ${station.category}`}{variantLabel ? ` · ${variantLabel}` : ''}</p>
+          <p>{station.title} · {station.category}{variant ? ` · ${variant.label}` : ''}</p>
           <p className="osce-result-meta"><Clock3 size={14} />{formatClock(seconds)} de atendimento{saveMessage ? <> · <Check size={14} />{saveMessage}</> : null}</p>
           <p>{advice}</p>
           <div className="osce-result-actions">
-            <Button onClick={onRetry}><RotateCcw />Tentar novamente</Button>
+            <Button onClick={onRetry}><RotateCcw />Repetir este caso</Button>
+            {station.variants && <Button variant="outline" onClick={onNewCase}>Novo caso do mesmo tema</Button>}
             <Button variant="outline" onClick={onBack}>Escolher outra estação</Button>
           </div>
         </div>
@@ -54,26 +70,32 @@ export function OsceResults({ station, mode, variantLabel, logs, score, seconds,
             ))}
           </div>
           {sequenceIssues.map((issue) => <div className="critical-label mt-3" key={issue}><ShieldAlert size={12} />{issue}</div>)}
-          {birads5 && <p className="subtext">Classificação registrada: BI-RADS 5. Explique que indica elevada suspeita e que não confirma malignidade sem confirmação diagnóstica.</p>}
+          {variant?.finding && <details className="osce-resolution mt-4"><summary>Resolução comentada do caso</summary><div><p><strong>Achados disponibilizados:</strong> {variant.finding}</p><p><strong>Interpretação do caso:</strong> {variant.expectedClassification ?? 'Consulte a resolução clínica apropriada.'}</p><p><strong>Conduta prevista:</strong> {variant.management ?? 'Individualizar conforme contexto.'}</p><p><strong>Limitação:</strong> {variant.limitation ?? 'Caso textual educacional, não substitui avaliação clínica.'}</p></div></details>}
         </section>
 
         <section className="osce-panel">
-          <h2>Revisão etapa por etapa</h2>
+          <h2>Revisão detalhada por competência</h2>
+          <div className="osce-review-filters" role="group" aria-label="Filtrar feedback">
+            {filters.map((item) => <button key={item} type="button" aria-pressed={filter === item} onClick={() => setFilter(item)}>{item}</button>)}
+          </div>
           <div className="osce-review">
-            {station.actions.map((item) => {
-              const log = logs.find((entry) => entry.actionId === item.id);
-              const status = log?.status ?? 'skipped';
+            {visibleRows.map(({ item, log }) => {
+              const detail = explanation(item, log);
+              const status = detail.status;
               return (
-                <div className={`osce-review-row status-${status}`} key={item.id}>
-                  <span className="osce-review-mark">{status === 'done' ? <Check size={14} /> : status === 'partial' ? '½' : status === 'na' ? 'N/A' : '!'}</span>
-                  <div>
-                    <strong>{item.label}</strong>
-                    <small>{statusLabels[status]}{log?.note ? ` · ${log.note}` : ''}</small>
-                    {status !== 'done' && status !== 'na' && <small className="osce-review-tip">{item.critical ? 'Erro relevante / crítico · ' : ''}{item.tip}</small>}
+                <details className={`osce-review-row status-${status}`} key={item.id}>
+                  <summary><span className="osce-review-mark">{status === 'done' ? <Check size={14} /> : status === 'partial' ? '½' : status === 'na' ? 'N/A' : '!'}</span><span><strong>{item.label}</strong><small>{statusLabels[status]}{detail.expected && item.id === 'classify' ? ` · Gabarito do caso: ${detail.expected}` : ''}</small></span></summary>
+                  <div className="osce-review-detail">
+                    <p><strong>O que era esperado:</strong> {detail.expected ?? item.tip}</p>
+                    <p><strong>O que foi registrado:</strong> {detail.observed}</p>
+                    <p><strong>Por que importa neste caso:</strong> {detail.reason}</p>
+                    {(status !== 'done' || item.id === 'explain' || item.id === 'next') && <p><strong>Como melhorar:</strong> {detail.improvement}</p>}
+                    {item.critical && <p><strong>Segurança:</strong> Etapa marcada como relevante para segurança neste cenário.</p>}
                   </div>
-                </div>
+                </details>
               );
             })}
+            {!visibleRows.length && <p className="subtext">Nenhum item nesta categoria.</p>}
           </div>
         </section>
       </div>

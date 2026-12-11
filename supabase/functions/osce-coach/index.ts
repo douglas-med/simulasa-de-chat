@@ -12,10 +12,10 @@ const transcriptionModel = 'openai/whisper-1'
 const speechModel = 'hexgrad/kokoro-82m'
 const maxAudioBytes = 5 * 1024 * 1024
 const maxSpeechBytes = 4 * 1024 * 1024
-const stationVoices: Record<string, { patient: string; gender: 'female' | 'male'; voice: string }> = {
+const stationVoices: Record<string, { patient: string; patients?: string[]; gender: 'female' | 'male'; voice: string }> = {
   preventivo: { patient: 'Mariana Costa', gender: 'female', voice: 'pf_dora' },
   vaginose: { patient: 'Luiza Almeida', gender: 'female', voice: 'pf_dora' },
-  birads: { patient: 'Helena Rocha', gender: 'female', voice: 'pf_dora' },
+  birads: { patient: 'Helena Rocha', patients: ['Lúcia Martins', 'Marta Oliveira', 'Ana Beatriz Souza', 'Carolina Mendes', 'Helena Rocha', 'Rosa Fernandes', 'Patrícia Alves'], gender: 'female', voice: 'pf_dora' },
   sutura: { patient: 'Rafael Mendes', gender: 'male', voice: 'pm_alex' },
   volvo: { patient: 'Antônio Lima', gender: 'male', voice: 'pm_alex' },
   hernia: { patient: 'Paulo Nunes', gender: 'male', voice: 'pm_alex' },
@@ -167,7 +167,7 @@ Deno.serve(async (req) => {
     const task: Task = body.task === 'speak' ? 'speak' : body.task === 'evaluate' ? 'evaluate' : 'reply'
     const station = typeof body.stationId === 'string' ? stationVoices[body.stationId] : undefined
     const patient = typeof body.patient === 'string' ? body.patient.slice(0, 100) : ''
-    if (!station || station.patient !== patient) return jsonResponse({ error: 'Dados da estação inválidos.' }, 400)
+    if (!station || !(station.patient === patient || station.patients?.includes(patient))) return jsonResponse({ error: 'Dados da estação inválidos.' }, 400)
 
     if (task === 'speak') {
       const text = typeof body.text === 'string' ? body.text.trim().slice(0, 1000) : ''

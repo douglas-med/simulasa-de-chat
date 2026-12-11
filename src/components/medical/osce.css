@@ -171,11 +171,24 @@
 .osce-panel { padding:20px; border:1px solid var(--border); border-radius:12px; background:var(--card); }
 .osce-panel h2 { margin-bottom:14px; }
 .osce-competencies { display:grid; gap:16px; }
-.osce-review { display:grid; }
-.osce-review-row { display:flex; gap:12px; align-items:flex-start; padding:12px; border-bottom:1px solid var(--border); border-radius:8px; }
+.osce-review { display:grid; gap:8px; }
+.osce-review-row { padding:12px; border:1px solid var(--border); border-radius:8px; }
+.osce-review-row summary { display:flex; align-items:flex-start; gap:12px; cursor:pointer; list-style:none; }
+.osce-review-row summary::-webkit-details-marker { display:none; }
+.osce-review-row summary > span:last-child { min-width:0; }
 .osce-review-row strong { display:block; font-size:12.5px; line-height:1.5; }
 .osce-review-row small { display:block; margin-top:2px; color:var(--muted-foreground); font-size:11px; line-height:1.6; }
 .osce-review-tip { color:var(--foreground)!important; }
+.osce-review-detail { padding:10px 0 0 38px; }
+.osce-review-detail p { margin:8px 0; color:var(--muted-foreground); font-size:12px; line-height:1.7; }
+.osce-review-detail strong { display:inline; color:var(--foreground); }
+.osce-review-filters { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+.osce-review-filters button { border:1px solid var(--border); border-radius:999px; padding:5px 9px; background:var(--card); color:var(--muted-foreground); font-size:10px; cursor:pointer; }
+.osce-review-filters button[aria-pressed=true] { border-color:var(--primary); color:var(--primary); background:var(--soft-teal); }
+.osce-resolution { border:1px solid var(--border); border-radius:8px; padding:12px; }
+.osce-resolution summary { cursor:pointer; font-size:12px; font-weight:700; }
+.osce-resolution > div { padding-top:8px; }
+.osce-resolution p { color:var(--muted-foreground); font-size:11px; line-height:1.7; }
 .osce-review-mark { height:26px; min-width:26px; flex:none; display:grid; place-items:center; border-radius:50%; background:var(--card); border:1px solid var(--border); font-size:11px; font-weight:750; }
 .osce-review-row.status-done .osce-review-mark { background:var(--primary); border-color:var(--primary); color:var(--primary-foreground); }
 

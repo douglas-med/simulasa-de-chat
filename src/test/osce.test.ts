@@ -21,4 +21,12 @@ describe('OSCE stations', () => {
     const suture = osceStations.find((station) => station.id === 'sutura');
     expect(suture?.actions.find((item) => item.id === 'prescription')?.tip).toContain('não é obrigatório');
   });
+
+  it('provides stable textual breast variants for BI-RADS 0 through 6', () => {
+    const breast = osceStations.find((station) => station.id === 'birads');
+    expect(breast?.variants?.map((variant) => variant.expectedClassification)).toEqual([
+      'BI-RADS 1', 'BI-RADS 2', 'BI-RADS 3', 'BI-RADS 4', 'BI-RADS 5', 'BI-RADS 0', 'BI-RADS 6',
+    ]);
+    expect(breast?.variants?.every((variant) => Boolean(variant.patient && variant.age && variant.finding && variant.management))).toBe(true);
+  });
 });

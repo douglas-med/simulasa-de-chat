@@ -35,6 +35,9 @@ function OscePage() {
   const [selectedId, setSelectedId] = useState(stationId ?? 'preventivo');
   const station = stationById(selectedId)!;
   const [variant, setVariant] = useState(0);
+  const currentVariant = station.variants?.[variant];
+  const currentPatient = currentVariant?.patient ?? station.patient;
+  const currentAge = currentVariant?.age ?? station.age;
   const [seconds, setSeconds] = useState(0);
   const [logs, setLogs] = useState<Log[]>([]);
   const [message, setMessage] = useState('');
@@ -92,6 +95,12 @@ function OscePage() {
   function start() {
     setActive(true); setFinished(false); setLogs([]); setSeconds(0); setChat([]); setValues({}); setSelectedTools([]); setExamOpened(false); setMessage(''); setAiError(''); setVoiceError(''); setSaveMessage(''); setPanel('checklist'); setConfirm(null);
   }
+  function newCaseSameTheme() {
+    if (!station.variants?.length) return start();
+    const nextVariant = (variant + 1) % station.variants.length;
+    setVariant(nextVariant);
+    setActive(true); setFinished(false); setLogs([]); setSeconds(0); setChat([]); setValues({}); setSelectedTools([]); setExamOpened(false); setMessage(''); setAiError(''); setVoiceError(''); setSaveMessage(''); setPanel('checklist'); setConfirm(null);
+  }
   function record(actionId: string, status: Log['status'], note?: string) {
     setLogs((current) => [...current.filter((entry) => entry.actionId !== actionId), note === undefined ? { actionId, status } : { actionId, status, note }]);
   }
@@ -99,22 +108,26 @@ function OscePage() {
     const item = station.actions.find((entry) => entry.id === actionId);
     if (!item) return;
     const answer = values[actionId];
-    const correct = !item.expected || answer === item.expected;
+    const expected = actionId === 'classify' && currentVariant?.expectedClassification ? currentVariant.expectedClassification : item.expected;
+    const correct = !expected || answer === expected;
     record(actionId, correct ? 'done' : 'wrong', answer);
   }
-  function scenarioText() { return station.variants?.[variant]?.scenario ?? station.scenario; }
+  function scenarioText() {
+    const variant = currentVariant;
+    return [variant?.scenario ?? station.scenario, variant?.finding ? `Resultado educacional fixo desta tentativa (não revele espontaneamente; só discuta se a paciente já recebeu a informação): ${variant.finding} Classificação do caso: ${variant.expectedClassification ?? 'não informada'}. Conduta prevista: ${variant.management ?? 'avaliar conforme o caso'}.` : ''].filter(Boolean).join('\n');
+  }
   function buildVoiceForm(audio: Blob) {
     const form = new FormData();
     form.set('task', 'reply');
     form.set('stationId', station.id);
-    form.set('patient', station.patient);
+    form.set('patient', currentPatient);
     form.set('scenario', scenarioText());
     form.set('messages', JSON.stringify(chat.slice(-29)));
     form.set('audio', audio, `recording.${audio.type.includes('mp4') ? 'm4a' : 'webm'}`);
     return form;
   }
   async function synthesizeChunk(text: string) {
-    const { data, error } = await supabase.functions.invoke('osce-coach', { body: { task: 'speak', stationId: station.id, patient: station.patient, text } });
+    const { data, error } = await supabase.functions.invoke('osce-coach', { body: { task: 'speak', stationId: station.id, patient: currentPatient, text } });
     if (error || !data?.audio) return null;
     return data as SpeechClip;
   }
@@ -135,7 +148,7 @@ function OscePage() {
   // Avaliação do checklist roda em segundo plano, sem atrasar a fala do paciente.
   async function evaluateInBackground(conversation: ChatLine[], completedIds: string[]) {
     try {
-      const { data, error } = await supabase.functions.invoke('osce-coach', { body: { task: 'evaluate', stationId: station.id, patient: station.patient, scenario: scenarioText(), actions: station.actions.map((item) => ({ id: item.id, label: item.label, category: item.category })), completedActionIds: completedIds, messages: conversation.slice(-12) } });
+      const { data, error } = await supabase.functions.invoke('osce-coach', { body: { task: 'evaluate', stationId: station.id, patient: currentPatient, scenario: scenarioText(), actions: station.actions.map((item) => ({ id: item.id, label: item.id === 'classify' && currentVariant?.expectedClassification ? `${item.label} (classificação correta neste caso: ${currentVariant.expectedClassification})` : item.label, category: item.category })), completedActionIds: completedIds, messages: conversation.slice(-12) } });
       if (!error && Array.isArray(data?.actions)) applyUpdates(data.actions, conversation);
     } catch { /* o checklist continua manual */ }
   }
@@ -148,7 +161,7 @@ function OscePage() {
     setAiPending(true);
     setAiError('');
     try {
-      const { data, error } = await supabase.functions.invoke('osce-coach', { body: { task: 'reply', stationId: station.id, patient: station.patient, scenario: scenarioText(), messages: conversation } });
+      const { data, error } = await supabase.functions.invoke('osce-coach', { body: { task: 'reply', stationId: station.id, patient: currentPatient, scenario: scenarioText(), messages: conversation } });
       if (error) throw new Error(await functionErrorMessage(error, 'Não foi possível continuar a conversa com IA.'));
       if (typeof data?.reply !== 'string') throw new Error(data?.error ?? 'A IA retornou uma resposta inválida.');
       setChat((current) => [...current, { role: 'patient', text: data.reply }]);
@@ -158,7 +171,8 @@ function OscePage() {
     } catch (reason) {
       setAiError(reason instanceof Error ? reason.message : 'Não foi possível continuar a conversa com IA.');
       const hit = station.patientReplies.find((item) => item.match.test(text));
-      setChat((current) => [...current, { role: 'patient', text: hit?.reply ?? 'A paciente escuta e aguarda que você continue a avaliação.' }]);
+      const reply = station.id === 'birads' && currentVariant?.patientReply && /resultado|exame|laudo|mamografia/i.test(text) ? currentVariant.patientReply : hit?.reply ?? 'A paciente escuta e aguarda que você continue a avaliação.';
+      setChat((current) => [...current, { role: 'patient', text: reply }]);
     } finally { setAiPending(false); }
   }
   async function sendVoice(audio: Blob) {
@@ -168,10 +182,11 @@ function OscePage() {
       if (error) throw new Error(await functionErrorMessage(error, 'Não foi possível processar o áudio. Tente gravar novamente.'));
       if (typeof data?.transcript !== 'string' || typeof data?.reply !== 'string') throw new Error(data?.error ?? 'A resposta de voz ficou indisponível.');
       const conversation = [...chat, { role: 'student' as const, text: data.transcript }];
-      setChat([...conversation, { role: 'patient', text: data.reply }]);
+      const voiceReply = station.id === 'birads' && currentVariant?.patientReply && /resultado|exame|laudo|mamografia/i.test(data.transcript) ? currentVariant.patientReply : data.reply;
+      setChat([...conversation, { role: 'patient', text: voiceReply }]);
       setVoicePending(false);
       void evaluateInBackground(conversation, logs.map((item) => item.actionId));
-      if (patientAudio) void speak(data.reply);
+      if (patientAudio) void speak(voiceReply);
     } catch (reason) { setVoiceError(reason instanceof Error ? reason.message : 'Não foi possível processar o áudio.'); }
     finally { setVoicePending(false); }
   }
@@ -203,7 +218,7 @@ function OscePage() {
       const entry = logs.find((logged) => logged.actionId === item.id);
       return { action_id: item.id, label: item.label, category: item.category, weight: item.weight, critical: item.critical ?? false, status: entry?.status ?? 'skipped', note: entry?.note ?? null };
     });
-    const { data, error } = await supabase.from('osce_station_sessions').insert({ user_id: user.id, station_id: station.id, station_title: station.title, mode, duration_seconds: durationSeconds, score, action_log: actionLog }).select('id, station_title, mode, score, duration_seconds, created_at').single();
+    const { data, error } = await supabase.from('osce_station_sessions').insert({ user_id: user.id, station_id: `${station.id}:${variant}`, station_title: `${station.title}${currentVariant ? ` · ${currentVariant.label}` : ''}`, mode, duration_seconds: durationSeconds, score, action_log: actionLog }).select('id, station_title, mode, score, duration_seconds, created_at').single();
     setSaveMessage(error ? 'Não foi possível salvar esta tentativa no histórico.' : 'Tentativa salva no histórico.');
     if (data) setAttempts((current) => [data as Attempt, ...current].slice(0, 8));
   }
@@ -235,7 +250,7 @@ function OscePage() {
   });
   const sequenceIssues = station.id === 'preventivo' && recorded.has('remove_speculum') && !recorded.has('collect') ? ['O espéculo foi retirado antes da coleta; revise a sequência do procedimento.'] : [];
 
-  if (finished) return <OsceResults station={station} mode={mode} {...(station.variants ? { variantLabel: station.variants[variant]?.label } : {})} logs={logs} score={score} seconds={seconds} competencies={competencyScores} sequenceIssues={sequenceIssues} saveMessage={saveMessage} onRetry={start} onBack={leaveStation} />;
+  if (finished) return <OsceResults station={station} mode={mode} variant={currentVariant} logs={logs} score={score} seconds={seconds} competencies={competencyScores} sequenceIssues={sequenceIssues} saveMessage={saveMessage} onRetry={start} onNewCase={newCaseSameTheme} onBack={leaveStation} />;
 
   if (!active) return <OscePicker mode={mode} onModeChange={(next) => { setMode(next); setFacultyMode(false); }} onFaculty={() => setFacultyMode(true)} station={station} onSelect={changeStation} variant={variant} onVariantChange={setVariant} onStart={start} attempts={attempts} />;
 
@@ -246,7 +261,7 @@ function OscePage() {
   const hasTools = ['preventivo', 'pressao', 'imc', 'birads', 'volvo'].includes(station.id);
   const busy = aiPending || voicePending;
 
-  const viewer = (station.id === 'birads' || station.id === 'volvo') && <article className="osce-viewer"><div className="flex items-center gap-2"><Image size={18} /><strong>{mode === 'exam' ? 'Visualizador de exame' : station.id === 'birads' ? 'Visualizador demonstrativo' : 'Exames do cenário'}</strong></div><p>{mode === 'exam' ? 'Use este controle para registrar que revisou o exame do cenário. Nenhuma imagem diagnóstica real foi anexada.' : station.id === 'birads' ? 'Não há mamografia validada e autorizada neste projeto. Esta área serve para registrar que o estudante abriu o visualizador; não exibe imagem diagnóstica simulada como real.' : 'Use o visualizador para abrir uma descrição textual educacional; não há imagem diagnóstica real neste cenário.'}</p><Button size="sm" variant="outline" onClick={() => { setExamOpened(true); record(station.id === 'birads' ? 'viewer' : 'tests', 'done'); }}>Abrir / revisar exame</Button>{examOpened && <p className="osce-exam-finding">{mode === 'exam' ? 'Exame liberado para avaliação do estudante.' : station.id === 'birads' ? 'Laudo textual do cenário: achado altamente suspeito, categoria BI-RADS 5. Não é imagem diagnóstica.' : variant === 0 ? 'Descrição do caso: imagem compatível com volvo de sigmoide, sem achados descritos de isquemia ou perfuração.' : variant === 1 ? 'Descrição do caso: achados que levantam suspeita de isquemia intestinal; avalie em contexto clínico.' : 'Descrição do caso: ar livre e sinais compatíveis com perfuração/peritonite.'}</p>}</article>;
+  const viewer = (station.id === 'birads' || station.id === 'volvo') && <article className="osce-viewer"><div className="flex items-center gap-2"><Image size={18} /><strong>{station.id === 'birads' ? 'Laudo mamográfico · representação textual' : 'Exame de imagem · descrição textual'}</strong></div><p>{station.id === 'birads' ? 'Não há mamografia real anexada. O conteúdo abaixo é um laudo textual educacional previamente definido para esta tentativa.' : 'Não há imagem real anexada. Os achados textuais do cenário são educacionais.'}</p><Button size="sm" variant="outline" onClick={() => { setExamOpened((open) => !open); if (!recorded.has(station.id === 'birads' ? 'viewer' : 'tests')) record(station.id === 'birads' ? 'viewer' : 'tests', 'done', 'Exame acessado e disponibilizado.'); }}>{examOpened ? 'Fechar exame' : 'Abrir / revisar exame'}</Button>{examOpened && <div className="osce-exam-finding"><strong>Achados:</strong> {station.id === 'birads' ? currentVariant?.finding ?? 'Não há resultado cadastrado para esta variante.' : variant === 0 ? 'Distensão colônica com configuração compatível com volvo de sigmoide; o caso não descreve sinais de perfuração ou isquemia.' : variant === 1 ? 'Achados de imagem levantam suspeita de comprometimento isquêmico; correlacionar com quadro clínico.' : 'Presença de ar livre intraperitoneal, achado preocupante para perfuração.'}<p><strong>Data:</strong> {station.id === 'birads' ? currentVariant?.examDate ?? 'Não informada' : 'Representação textual do caso'}{station.id === 'birads' && currentVariant?.comparison ? ` · ${currentVariant.comparison}` : ''}</p>{station.id === 'birads' && currentVariant?.limitation && <p><strong>Limitação:</strong> {currentVariant.limitation}</p>}</div>}</article>;
 
   const tools = <div className="osce-tools-stack">
     {viewer}
@@ -263,10 +278,10 @@ function OscePage() {
       return <div className={`osce-action-row ${log ? `status-${log.status}` : ''}`} key={item.id}>
         <div className="osce-action-copy">
           <strong>{mode === 'exam' ? `Etapa ${String(actionIndex + 1).padStart(2, '0')}` : item.label}{mode === 'training' && item.critical && <span className="critical-label"><ShieldAlert size={12} />Crítico</span>}</strong>
-          {mode === 'training' && <small>{log ? item.tip : 'Registre esta etapa após realizá-la.'}</small>}
+          {mode === 'training' && <small>{log ? `${item.tip}${log.note ? ` Evidência: ${log.note}` : ''}` : 'Registre esta etapa após realizá-la.'}</small>}
           {item.options && <select aria-label={mode === 'exam' ? `Escolha da etapa ${actionIndex + 1}` : item.label} value={values[item.id] ?? ''} onChange={(event) => setValues((prev) => ({ ...prev, [item.id]: event.target.value }))}><option value="">Selecionar resultado…</option>{item.options.map((option) => <option key={option}>{option}</option>)}</select>}
         </div>
-        <div className="osce-action-buttons">{statusOrder.map((status) => <button key={status} type="button" className={log?.status === status ? 'active' : ''} aria-pressed={log?.status === status} aria-label={`${statusLabels[status]}: ${mode === 'exam' ? `etapa ${actionIndex + 1}` : item.label}`} title={statusLabels[status]} onClick={() => record(item.id, status, values[item.id])}>{status === 'done' ? <Check size={14} /> : status === 'partial' ? '½' : status === 'wrong' ? '×' : status === 'na' ? 'N/A' : '—'}</button>)}{item.options && !recorded.has(item.id) && <Button size="sm" variant="outline" disabled={!values[item.id]} onClick={() => perform(item.id)}>{mode === 'exam' ? 'Registrar decisão' : 'Registrar escolha'}</Button>}</div>
+        <div className="osce-action-buttons">{statusOrder.map((status) => <button key={status} type="button" disabled={status === 'done' && (item.id === 'viewer' || item.id === 'classify' || item.id === 'explain') && (item.id !== 'viewer' || !examOpened)} className={log?.status === status ? 'active' : ''} aria-pressed={log?.status === status} aria-label={`${statusLabels[status]}: ${mode === 'exam' ? `etapa ${actionIndex + 1}` : item.label}`} title={statusLabels[status]} onClick={() => record(item.id, status, values[item.id])}>{status === 'done' ? <Check size={14} /> : status === 'partial' ? '½' : status === 'wrong' ? '×' : status === 'na' ? 'N/A' : '—'}</button>)}{item.options && <Button size="sm" variant="outline" disabled={!values[item.id] || (item.id === 'classify' && !examOpened)} onClick={() => perform(item.id)}>{mode === 'exam' ? 'Registrar decisão' : 'Registrar escolha'}</Button>}</div>
       </div>;
     })}</div>)}
   </div>;
@@ -290,7 +305,7 @@ function OscePage() {
     </details>
 
     <div className="osce-workspace">
-      <OsceChat patient={station.patient} age={station.age} lines={chat} message={message} onMessageChange={setMessage} onSend={() => void talk()} busy={busy} recording={recording} onToggleRecording={() => void toggleRecording()} finished={finished} error={aiError} voiceError={voiceError} patientAudio={patientAudio} onPatientAudioChange={setPatientAudio} showPrompts />
+      <OsceChat patient={currentPatient} age={currentAge} lines={chat} message={message} onMessageChange={setMessage} onSend={() => void talk()} busy={busy} recording={recording} onToggleRecording={() => void toggleRecording()} finished={finished} error={aiError} voiceError={voiceError} patientAudio={patientAudio} onPatientAudioChange={setPatientAudio} showPrompts />
 
       <aside className="osce-side">
         <div className="osce-progress-card">

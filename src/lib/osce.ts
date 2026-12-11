@@ -10,6 +10,19 @@ export type OsceAction = {
   options?: string[] | undefined;
   expected?: string | undefined;
 };
+export type OsceVariant = {
+  label: string;
+  scenario: string;
+  patient?: string;
+  age?: number;
+  finding?: string;
+  examDate?: string;
+  comparison?: string;
+  limitation?: string;
+  expectedClassification?: string;
+  management?: string;
+  patientReply?: string;
+};
 export type OsceStation = {
   id: string;
   title: string;
@@ -18,7 +31,7 @@ export type OsceStation = {
   age: number;
   door: string;
   scenario: string;
-  variants?: { label: string; scenario: string }[];
+  variants?: OsceVariant[];
   actions: OsceAction[];
   patientReplies: { match: RegExp; reply: string }[];
 };
@@ -78,19 +91,28 @@ export const osceStations: OsceStation[] = [
   {
     id: 'birads', title: 'Mamografia e comunicação de resultado', category: 'Ginecologia', patient: 'Helena Rocha', age: 56,
     door: 'Avalie o exame apresentado, explique seu significado à paciente e proponha os próximos passos com empatia.',
-    scenario: 'Paciente retorna para conversar sobre um exame mamário suspeito. Nenhuma imagem diagnóstica validada foi fornecida neste aplicativo; use o caso como exercício de comunicação e raciocínio, não como interpretação de imagem real.',
+    scenario: 'Paciente retorna para discutir resultado de exame mamário. Consulte o laudo textual educacional apresentado na estação; não há imagem diagnóstica real anexada.',
+    variants: [
+      { label: 'Rastreamento sem achados suspeitos · BI-RADS 1', patient: 'Lúcia Martins', age: 52, scenario: 'Paciente tranquila, assintomática, em rastreamento, sem história familiar relevante e sem exames anteriores disponíveis para comparação.', finding: 'Mamografia bilateral de rastreamento. Parênquima com densidades fibroglandulares esparsas. Não foram identificadas massas, distorções arquiteturais ou calcificações suspeitas.', examDate: '12/03/2025', comparison: 'Sem exame anterior disponível para comparação.', limitation: 'Representação textual educacional; não substitui imagem nem laudo radiológico real.', expectedClassification: 'BI-RADS 1', management: 'Rastreamento de rotina conforme idade, risco individual e diretriz local vigente.', patientReply: 'Fico aliviada. Então não preciso fazer mais nada agora?' },
+      { label: 'Achado benigno · BI-RADS 2', patient: 'Marta Oliveira', age: 61, scenario: 'Paciente assintomática, com ansiedade moderada por histórico familiar de câncer de mama em tia após os 70 anos. Exame anterior disponível.', finding: 'Mamografia bilateral. Calcificações vasculares bilaterais de morfologia tipicamente benigna, sem massa ou distorção suspeita.', examDate: '18/02/2025', comparison: 'Sem mudança significativa em relação ao exame de 2023.', limitation: 'Representação textual educacional; não substitui imagem nem laudo radiológico real.', expectedClassification: 'BI-RADS 2', management: 'Rastreamento de rotina; individualizar intervalo conforme risco e protocolo vigente.', patientReply: 'Essas calcificações podem virar câncer? Preciso repetir logo?' },
+      { label: 'Provavelmente benigno · BI-RADS 3', patient: 'Ana Beatriz Souza', age: 46, scenario: 'Paciente preocupada por nódulo palpável móvel, investigado clinicamente. Sem diagnóstico prévio de câncer de mama.', finding: 'Nódulo oval, circunscrito, não calcificado, sem distorção arquitetural, com aspecto provavelmente benigno no exame diagnóstico textual do caso.', examDate: '04/04/2025', comparison: 'Achado não demonstrado no exame de 2022.', limitation: 'Representação textual educacional; decisão de acompanhamento requer laudo e avaliação radiológica reais.', expectedClassification: 'BI-RADS 3', management: 'Acompanhamento por imagem em intervalo curto conforme recomendação radiológica e protocolo vigente; reavaliar sintomas e risco.', patientReply: 'Se parece benigno, por que preciso voltar para repetir o exame?' },
+      { label: 'Achado suspeito · BI-RADS 4', patient: 'Carolina Mendes', age: 58, scenario: 'Paciente com nódulo palpável recente, apreensiva e com dificuldade em compreender termos médicos. Sem biópsia prévia.', finding: 'Massa irregular, de margens indistintas, associada a distorção arquitetural. Achado suspeito no exame diagnóstico textual do caso.', examDate: '22/01/2025', comparison: 'Alteração não identificada na mamografia de 2023.', limitation: 'Representação textual educacional; não fornece imagem nem substitui avaliação radiológica.', expectedClassification: 'BI-RADS 4', management: 'Indicar investigação diagnóstica com amostragem tecidual e encaminhamento apropriado, explicando que suspeita não confirma câncer.', patientReply: 'A palavra suspeito quer dizer que eu já tenho câncer? Vou precisar operar?' },
+      { label: 'Altamente suspeito · BI-RADS 5', patient: 'Helena Rocha', age: 56, scenario: 'Paciente com nódulo palpável e ansiedade importante. O laudo textual apresenta achado altamente suspeito, ainda sem confirmação histopatológica.', finding: 'Massa irregular de alta densidade, margens espiculadas e distorção arquitetural associada. Achado altamente suspeito no exame diagnóstico textual do caso.', examDate: '10/02/2025', comparison: 'Novo achado em comparação com exame de 2022.', limitation: 'Representação textual educacional; a classificação não confirma malignidade sem diagnóstico tecidual.', expectedClassification: 'BI-RADS 5', management: 'Organizar investigação tecidual e avaliação especializada com prioridade apropriada, sem afirmar confirmação de câncer antes do diagnóstico histopatológico.', patientReply: 'No laudo diz que encontraram algo muito suspeito. Isso quer dizer que eu tenho câncer?' },
+      { label: 'Exame inconclusivo · BI-RADS 0', patient: 'Rosa Fernandes', age: 50, scenario: 'Paciente assintomática, em rastreamento inicial, preocupada porque recebeu um resultado que não compreendeu.', finding: 'Estudo de rastreamento com assimetria focal que não pode ser caracterizada adequadamente nas incidências disponíveis.', examDate: '08/05/2025', comparison: 'Exames anteriores não foram disponibilizados ao serviço.', limitation: 'O resultado indica necessidade de complementação; não permite caracterizar definitivamente o achado nesta etapa.', expectedClassification: 'BI-RADS 0', management: 'Solicitar avaliação adicional por imagem e/ou comparação com exames prévios antes de conclusão; não comunicar como diagnóstico de câncer.', patientReply: 'O exame ficou incompleto? Isso significa que encontraram alguma coisa grave?' },
+      { label: 'Malignidade já confirmada · BI-RADS 6', patient: 'Patrícia Alves', age: 64, scenario: 'Paciente em seguimento especializado após biópsia prévia com malignidade confirmada; o exame é realizado para planejamento e acompanhamento da doença conhecida.', finding: 'Massa irregular com distorção arquitetural no local previamente biopsiado; há confirmação histopatológica de malignidade registrada no contexto clínico.', examDate: '27/03/2025', comparison: 'Lesão corresponde ao local da biópsia diagnóstica de fevereiro de 2025.', limitation: 'Representação textual educacional. BI-RADS 6 pressupõe malignidade previamente comprovada por biópsia.', expectedClassification: 'BI-RADS 6', management: 'Manter cuidado coordenado com equipe especializada e utilizar o exame conforme objetivo clínico e plano terapêutico individual.', patientReply: 'Esse exame quer dizer que o câncer piorou ou é só uma etapa do meu acompanhamento?' },
+    ],
     actions: [
       action('identity', 'Apresentar-se, confirmar identidade e acolher', 'Comunicação', 'Confirme identidade e pergunte o que a paciente já entendeu.'),
-      action('viewer', 'Abrir visualizador / conferir identificação do exame', 'Interpretação', 'O visualizador demonstra fluxo; não há mamografia clínica anexada ou validada neste app.'),
+      action('viewer', 'Abrir e consultar o laudo mamográfico', 'Interpretação', 'Acesse o laudo textual disponível e identifique os achados, a data, a comparação e as limitações. Abrir o exame não equivale a interpretá-lo.'),
       action('history', 'Investigar sintomas e antecedentes mamários', 'Anamnese', 'Pergunte sobre nódulo, sintomas, antecedentes e exames anteriores.'),
-      action('classify', 'Registrar classificação radiológica', 'Interpretação', 'Selecione uma categoria BI-RADS, sem equiparar suspeita a confirmação histológica.', 2, false, ['BI-RADS 1', 'BI-RADS 2', 'BI-RADS 3', 'BI-RADS 4', 'BI-RADS 5', 'BI-RADS 6'], 'BI-RADS 5'),
-      action('explain', 'Explicar resultado com clareza e sem afirmar câncer confirmado', 'Comunicação', 'BI-RADS 5 indica achado altamente suspeito; não confirma câncer sem diagnóstico tecidual.' , 3, true),
-      action('next', 'Planejar encaminhamento e confirmação diagnóstica', 'Conduta', 'Organize avaliação especializada e investigação tecidual conforme fluxo local.'),
-      action('empathy', 'Verificar dúvidas, oferecer apoio e combinar seguimento', 'Comunicação', 'Use linguagem simples, acolha emoções e confirme compreensão.'),
+      action('classify', 'Registrar classificação radiológica', 'Interpretação', 'Interprete os achados apresentados e selecione uma classificação. A classificação registrada é comparada à variante atual.' , 2, false, ['BI-RADS 0', 'BI-RADS 1', 'BI-RADS 2', 'BI-RADS 3', 'BI-RADS 4', 'BI-RADS 5', 'BI-RADS 6'], 'BI-RADS 5'),
+      action('explain', 'Explicar resultado sem exceder o que os achados permitem afirmar', 'Comunicação', 'Use linguagem simples, esclareça limites da classificação e não equipare suspeita à confirmação histológica.' , 3, true),
+      action('next', 'Planejar investigação, encaminhamento ou rastreamento conforme o caso', 'Conduta', 'A conduta depende da classificação e do contexto da variante; não generalize uma conduta de alta suspeição.'),
+      action('empathy', 'Verificar dúvidas, oferecer apoio e combinar seguimento', 'Comunicação', 'Acolha a reação, responda às dúvidas com informação proporcional ao resultado e confirme compreensão.'),
     ],
     patientReplies: [
-      { match: /resultado|exame|mamografia/, reply: 'No laudo diz que encontraram algo suspeito. Isso quer dizer que eu tenho câncer?' },
-      { match: /medo|preocup|ansiosa/, reply: 'Estou muito preocupada e com medo do que pode acontecer.' },
+      { match: /resultado|exame|mamografia/, reply: 'Queria entender melhor o resultado. O que ele significa para mim?' },
+      { match: /medo|preocup|ansiosa/, reply: 'Estou preocupada e gostaria de saber quais são os próximos passos.' },
     ],
   },
   {
