@@ -132,7 +132,7 @@ Deno.serve(async (req) => {
     const llmPayload = {
       model,
       temperature: action === 'reply' ? 0.6 : 0.2,
-      max_tokens: action === 'reply' ? 260 : 500,
+      max_tokens: 1500,
       messages: action === 'reply'
         ? [{ role: 'system', content: systemPrompt }, ...messages.slice(-12)]
         : [{ role: 'system', content: assessmentPrompt }, { role: 'user', content: JSON.stringify({ case: { complaint: clinicalCase.chief_complaint, context: clinicalCase.scenario_context }, conversation: messages }) }],
