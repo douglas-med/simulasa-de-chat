@@ -34,15 +34,22 @@ async function fetchWithRetry(makeRequest: (signal: AbortSignal) => Promise<Resp
   return response as Response
 }
 
+const voiceIds: Record<string, string> = { Rachel: '21m00Tcm4TlvDq8ikWAM', Adam: 'pNInz6obpgDQGcFmaJgB' }
+
 async function synthesize(text: string, voice: string, apiKey: string) {
-  const response = await fetchWithRetry((signal) => fetch('https://openrouter.ai/api/v1/audio/speech', {
-    method: 'POST',
-    signal,
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: 'elevenlabs/eleven-v4-turbo', input: text, voice, response_format: 'mp3' }),
-  }))
-  if (!response.ok) {
-    console.error(`[${functionName}] Falha na síntese de fala`, { status: response.status, body: (await response.clone().text()).slice(0, 300) })
+  let response: Response | undefined
+  for (const candidate of [voiceIds[voice], voice].filter(Boolean)) {
+    response = await fetchWithRetry((signal) => fetch('https://openrouter.ai/api/v1/audio/speech', {
+      method: 'POST',
+      signal,
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'elevenlabs/eleven-v4-turbo', input: text, voice: candidate, response_format: 'mp3' }),
+    }))
+    if (response.ok || response.status !== 400) break
+    console.error(`[${functionName}] Voz recusada`, { voice: candidate, body: (await response.clone().text()).slice(0, 200) })
+  }
+  if (!response || !response.ok) {
+    console.error(`[${functionName}] Falha na síntese de fala`, { status: response?.status })
     return null
   }
   const audio = new Uint8Array(await response.arrayBuffer())
