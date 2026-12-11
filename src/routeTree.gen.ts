@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DesempenhoRouteImport } from './routes/desempenho'
 import { Route as HistoricoRouteImport } from './routes/historico'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as SimulacaoRouteImport } from './routes/simulacao'
 
 const IndexRoute = IndexRouteImport.update({
@@ -29,6 +30,11 @@ const HistoricoRoute = HistoricoRouteImport.update({
   path: '/historico',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SimulacaoRoute = SimulacaoRouteImport.update({
   id: '/simulacao',
   path: '/simulacao',
@@ -39,12 +45,14 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/desempenho': typeof DesempenhoRoute
   '/historico': typeof HistoricoRoute
+  '/login': typeof LoginRoute
   '/simulacao': typeof SimulacaoRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/desempenho': typeof DesempenhoRoute
   '/historico': typeof HistoricoRoute
+  '/login': typeof LoginRoute
   '/simulacao': typeof SimulacaoRoute
 }
 export interface FileRoutesById {
@@ -52,20 +60,22 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/desempenho': typeof DesempenhoRoute
   '/historico': typeof HistoricoRoute
+  '/login': typeof LoginRoute
   '/simulacao': typeof SimulacaoRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/desempenho' | '/historico' | '/simulacao'
+  fullPaths: '/' | '/desempenho' | '/historico' | '/login' | '/simulacao'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/desempenho' | '/historico' | '/simulacao'
-  id: '__root__' | '/' | '/desempenho' | '/historico' | '/simulacao'
+  to: '/' | '/desempenho' | '/historico' | '/login' | '/simulacao'
+  id: '__root__' | '/' | '/desempenho' | '/historico' | '/login' | '/simulacao'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   DesempenhoRoute: typeof DesempenhoRoute
   HistoricoRoute: typeof HistoricoRoute
+  LoginRoute: typeof LoginRoute
   SimulacaoRoute: typeof SimulacaoRoute
 }
 
@@ -92,6 +102,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HistoricoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/simulacao': {
       id: '/simulacao'
       path: '/simulacao'
@@ -106,6 +123,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DesempenhoRoute: DesempenhoRoute,
   HistoricoRoute: HistoricoRoute,
+  LoginRoute: LoginRoute,
   SimulacaoRoute: SimulacaoRoute,
 }
 export const routeTree = rootRouteImport

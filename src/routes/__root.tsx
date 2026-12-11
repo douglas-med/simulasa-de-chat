@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from "react";
 
 import { AppShell } from "@/components/medical/app-shell";
 import { SessionProvider } from "@/components/medical/session-context";
+import { AuthProvider } from "@/components/auth-provider";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
@@ -126,8 +127,11 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <SessionProvider><AppShell><Outlet /></AppShell></SessionProvider>
+      <AuthProvider>
+        <SessionProvider>
+          <AppShell><Outlet /></AppShell>
+        </SessionProvider>
+      </AuthProvider>
     </QueryClientProvider>
   );
 }
