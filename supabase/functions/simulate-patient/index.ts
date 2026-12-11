@@ -8,7 +8,7 @@ const corsHeaders = {
   'Content-Type': 'application/json',
 }
 const model = 'google/gemini-3.8-flash'
-const speechModel = 'fish-audio/drama-3'
+const speechModel = 'hexgrad/kokoro-82m'
 const maxMessages = 30
 const maxMessageLength = 4000
 
@@ -35,12 +35,12 @@ async function fetchWithRetry(makeRequest: (signal: AbortSignal) => Promise<Resp
   return response as Response
 }
 
-async function synthesize(text: string, apiKey: string) {
+async function synthesize(text: string, voice: string, apiKey: string) {
   const response = await fetchWithRetry((signal) => fetch('https://openrouter.ai/api/v1/audio/speech', {
     method: 'POST',
     signal,
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: speechModel, input: text, response_format: 'mp3' }),
+    body: JSON.stringify({ model: speechModel, input: text, voice, response_format: 'mp3' }),
   }))
   if (!response.ok) {
     console.error(`[${functionName}] Falha na síntese de fala`, { status: response.status })
@@ -94,18 +94,18 @@ Deno.serve(async (req) => {
     if ((action !== 'reply' && action !== 'assess' && action !== 'speak') || !validEnvironment(environmentId) || typeof caseId !== 'string' || (patientGender !== 'female' && patientGender !== 'male')) {
       return jsonResponse({ error: 'Dados da conversa inválidos.' }, 400)
     }
-    const speechVoice = patientGender === 'female' ? 'Rachel' : 'Adam'
+    const expectedCaseIds: Record<EnvironmentId, string> = { ubs: 'ubs-cefaleia-01', osc: 'osc-sono-01', emergencia: 'emergencia-dor-toracica-01' }
+    if (caseId !== expectedCaseIds[environmentId] || patientGender !== (environmentId === 'ubs' ? 'female' : 'male')) return jsonResponse({ error: 'Caso ou voz do paciente inválidos.' }, 400)
+    const speechVoice = patientGender === 'female' ? 'pf_dora' : 'pm_alex'
     if (action === 'speak') {
       const text = typeof body?.text === 'string' ? body.text.trim().slice(0, 1000) : ''
       if (!text) return jsonResponse({ error: 'Texto de fala inválido.' }, 400)
       if (!(await authPromise)) return jsonResponse({ error: 'Sessão inválida. Entre novamente.' }, 401)
-      const speech = await synthesize(text, apiKey)
+      const speech = await synthesize(text, speechVoice, apiKey)
       return speech ? jsonResponse({ ...speech, voice: speechVoice }) : jsonResponse({ error: 'O áudio da resposta está indisponível agora.' }, 502)
     }
     const messages = validMessages(body?.messages)
     if (!messages) return jsonResponse({ error: 'Dados da conversa inválidos.' }, 400)
-    const expectedCaseIds: Record<EnvironmentId, string> = { ubs: 'ubs-cefaleia-01', osc: 'osc-sono-01', emergencia: 'emergencia-dor-toracica-01' }
-    if (caseId !== expectedCaseIds[environmentId] || patientGender !== (environmentId === 'ubs' ? 'female' : 'male')) return jsonResponse({ error: 'Caso ou voz do paciente inválidos.' }, 400)
     if (action === 'reply' && messages.at(-1)?.role !== 'user') return jsonResponse({ error: 'A última mensagem deve ser do usuário.' }, 400)
     if (action === 'assess' && (typeof body?.durationSeconds !== 'number' || !Number.isInteger(body.durationSeconds) || body.durationSeconds < 0 || body.durationSeconds > 86400)) {
       return jsonResponse({ error: 'Duração da sessão inválida.' }, 400)

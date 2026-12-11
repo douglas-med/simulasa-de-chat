@@ -9,13 +9,13 @@ const corsHeaders = {
 }
 const textModel = 'google/gemini-3.8-flash'
 const transcriptionModel = 'openai/whisper-1'
-const speechModel = 'fish-audio/drama-3'
+const speechModel = 'hexgrad/kokoro-82m'
 const maxAudioBytes = 5 * 1024 * 1024
 const maxSpeechBytes = 4 * 1024 * 1024
 const cases: Record<string, { id: string; gender: 'female' | 'male'; voice: string }> = {
-  ubs: { id: 'ubs-cefaleia-01', gender: 'female', voice: 'Rachel' },
-  osc: { id: 'osc-sono-01', gender: 'male', voice: 'Adam' },
-  emergencia: { id: 'emergencia-dor-toracica-01', gender: 'male', voice: 'Adam' },
+  ubs: { id: 'ubs-cefaleia-01', gender: 'female', voice: 'pf_dora' },
+  osc: { id: 'osc-sono-01', gender: 'male', voice: 'pm_alex' },
+  emergencia: { id: 'emergencia-dor-toracica-01', gender: 'male', voice: 'pm_alex' },
 }
 type ChatMessage = { role: 'user' | 'assistant'; content: string }
 
@@ -85,12 +85,12 @@ async function transcribe(audio: File, apiKey: string) {
   return transcript
 }
 
-async function synthesize(text: string, apiKey: string) {
+async function synthesize(text: string, voice: string, apiKey: string) {
   const response = await fetchWithRetry((signal) => fetch('https://openrouter.ai/api/v1/audio/speech', {
     method: 'POST',
     signal,
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: speechModel, input: text, response_format: 'mp3' }),
+    body: JSON.stringify({ model: speechModel, input: text, voice, response_format: 'mp3' }),
   }))
   if (!response.ok) {
     console.error(`[${functionName}] Falha na síntese OpenRouter`, { status: response.status })
@@ -136,7 +136,7 @@ Deno.serve(async (req) => {
       const text = String(form.get('text') ?? '').trim().slice(0, 1000)
       if (!text) return jsonResponse({ error: 'Texto de fala inválido.' }, 400)
       if (!(await authPromise)) return jsonResponse({ error: 'Sessão inválida. Entre novamente.' }, 401)
-      return jsonResponse({ ...await synthesize(text, apiKey), voice: patient.voice })
+      return jsonResponse({ ...await synthesize(text, patient.voice, apiKey), voice: patient.voice })
     }
 
     const audio = form.get('audio')

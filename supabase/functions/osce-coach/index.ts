@@ -9,20 +9,20 @@ const corsHeaders = {
 }
 const model = 'google/gemini-3.8-flash'
 const transcriptionModel = 'openai/whisper-1'
-const speechModel = 'fish-audio/drama-3'
+const speechModel = 'hexgrad/kokoro-82m'
 const maxAudioBytes = 5 * 1024 * 1024
 const maxSpeechBytes = 4 * 1024 * 1024
 const stationVoices: Record<string, { patient: string; gender: 'female' | 'male'; voice: string }> = {
-  preventivo: { patient: 'Mariana Costa', gender: 'female', voice: 'Rachel' },
-  vaginose: { patient: 'Luiza Almeida', gender: 'female', voice: 'Rachel' },
-  birads: { patient: 'Helena Rocha', gender: 'female', voice: 'Rachel' },
-  sutura: { patient: 'Rafael Mendes', gender: 'male', voice: 'Adam' },
-  volvo: { patient: 'Antônio Lima', gender: 'male', voice: 'Adam' },
-  hernia: { patient: 'Paulo Nunes', gender: 'male', voice: 'Adam' },
-  queda: { patient: 'Dona Celeste', gender: 'female', voice: 'Rachel' },
-  psoriase: { patient: 'Bia Ferreira', gender: 'female', voice: 'Rachel' },
-  pressao: { patient: 'Roberto Silva', gender: 'male', voice: 'Adam' },
-  imc: { patient: 'André Costa', gender: 'male', voice: 'Adam' },
+  preventivo: { patient: 'Mariana Costa', gender: 'female', voice: 'pf_dora' },
+  vaginose: { patient: 'Luiza Almeida', gender: 'female', voice: 'pf_dora' },
+  birads: { patient: 'Helena Rocha', gender: 'female', voice: 'pf_dora' },
+  sutura: { patient: 'Rafael Mendes', gender: 'male', voice: 'pm_alex' },
+  volvo: { patient: 'Antônio Lima', gender: 'male', voice: 'pm_alex' },
+  hernia: { patient: 'Paulo Nunes', gender: 'male', voice: 'pm_alex' },
+  queda: { patient: 'Dona Celeste', gender: 'female', voice: 'pf_dora' },
+  psoriase: { patient: 'Bia Ferreira', gender: 'female', voice: 'pf_dora' },
+  pressao: { patient: 'Roberto Silva', gender: 'male', voice: 'pm_alex' },
+  imc: { patient: 'André Costa', gender: 'male', voice: 'pm_alex' },
 }
 
 type Message = { role: 'student' | 'patient'; text: string }
@@ -104,12 +104,12 @@ async function transcribe(audio: File, apiKey: string) {
   return result.text.trim().slice(0, 4000)
 }
 
-async function synthesize(text: string, apiKey: string) {
+async function synthesize(text: string, voice: string, apiKey: string) {
   const response = await fetchWithRetry((signal) => fetch('https://openrouter.ai/api/v1/audio/speech', {
     method: 'POST',
     signal,
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: speechModel, input: text, response_format: 'mp3' }),
+    body: JSON.stringify({ model: speechModel, input: text, voice, response_format: 'mp3' }),
   }))
   if (!response.ok) {
     console.error(`[${functionName}] Falha na síntese OpenRouter`, { status: response.status })
@@ -172,7 +172,7 @@ Deno.serve(async (req) => {
     if (task === 'speak') {
       const text = typeof body.text === 'string' ? body.text.trim().slice(0, 1000) : ''
       if (!text) return jsonResponse({ error: 'Texto de fala inválido.' }, 400)
-      return jsonResponse({ ...await synthesize(text, apiKey), voice: station.voice })
+      return jsonResponse({ ...await synthesize(text, station.voice, apiKey), voice: station.voice })
     }
 
     const scenario = typeof body.scenario === 'string' ? body.scenario.slice(0, 4000) : ''
