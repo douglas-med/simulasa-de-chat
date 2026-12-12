@@ -162,6 +162,7 @@ export const osceStations: OsceStation[] = [
       action('vitals', 'Avaliar sinais vitais e estabilidade hemodinâmica', 'Exame físico', 'Procure choque, desidratação e instabilidade.'),
       action('exam', 'Realizar exame abdominal e pesquisar peritonismo', 'Exame físico', 'Avalie distensão, ruídos, dor, defesa e sinais de irritação peritoneal.'),
       action('tests', 'Solicitar exames laboratoriais e imagem pertinentes', 'Exames', 'Investigue complicações e solicite imagem apropriada conforme estabilidade.'),
+      action('viewer', 'Acessar o resultado da imagem', 'Exames', 'Consulte o resultado textual disponível para esta variante; acessar o exame não equivale a interpretá-lo.'),
       action('coffee', 'Interpretar imagem e reconhecer achado característico', 'Interpretação', 'Sinal do grão de café pode apoiar diagnóstico, mas não substitui avaliação completa.'),
       action('diagnosis', 'Formular hipótese de volvo de sigmoide', 'Diagnóstico', 'Integre quadro clínico e imagem.'),
       action('stabilize', 'Iniciar medidas de estabilização e suporte', 'Conduta', 'Acesso, jejum, reposição e monitorização conforme situação clínica e protocolo.'),
@@ -251,7 +252,7 @@ export const osceStations: OsceStation[] = [
       action('interference', 'Investigar fatores que interferem e permitir repouso', 'Preparação', 'Investigue exercício, cafeína, tabaco, bexiga cheia e repouso conforme protocolo.'),
       action('position', 'Posicionar paciente, costas, pés e braço', 'Execução técnica', 'Use posição sentada, apoio e braço na altura do coração.'),
       action('cuff', 'Selecionar e posicionar manguito adequado', 'Execução técnica', 'Manguito deve corresponder à circunferência do braço e estar bem posicionado.'),
-      action('measure', 'Executar medida e registrar valores', 'Execução técnica', 'A simulação registra a etapa, não reproduz sons de Korotkoff nem substitui treino presencial.'),
+      action('measure', 'Executar medida e registrar valores', 'Execução técnica', 'A simulação apresenta o resultado cadastrado desta variante; não reproduz sons de Korotkoff nem substitui treino presencial.'),
       action('reading', 'Registrar pressão sistólica e diastólica', 'Registro', 'Registre valores, braço, posição e condições relevantes.'),
       action('interpret', 'Interpretar resultado e decidir repetição', 'Raciocínio clínico', 'Interprete no contexto e repita se técnica/resultado indicar.' , 2, false, ['Dentro da faixa esperada neste caso', 'Elevada; confirmar com técnica e contexto', 'Baixa; correlacionar com sintomas'], 'Dentro da faixa esperada neste caso'),
     ],
@@ -279,6 +280,7 @@ export const osceStations: OsceStation[] = [
 for (const station of osceStations) {
   const variants = stationVariants[station.id];
   if (variants) station.variants = variants;
+  for (const variant of station.variants ?? []) variant.validation ??= 'provisional';
 }
 
 export function stationById(id: string) {

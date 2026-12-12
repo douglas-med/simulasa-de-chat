@@ -130,18 +130,19 @@ function OscePage() {
   }
   function newCaseSameTheme() {
     const count = station.variants?.length ?? 0;
-    if (count < 2) return;
+    if (count < 2 || active && !finished) return;
     const key = `${station.id}:${user?.id ?? 'guest'}`;
-    const localCounts = variantUsage[key];
-    const counts = localCounts ?? historicalVariantUsage[key] ?? Array.from({ length: count }, () => 0);
+    const localCounts = variantUsage[key] ?? Array.from({ length: count }, () => 0);
+    const historicalCounts = historicalVariantUsage[key] ?? Array.from({ length: count }, () => 0);
+    const counts = localCounts.map((used, index) => used + (historicalCounts[index] ?? 0));
     const nextVariant = selectNextVariantIndex(count, counts, variant);
     if (nextVariant < 0) return;
     setVariant(nextVariant);
     resetAttempt();
     setVariantUsage((current) => {
-      const counts = [...(current[key] ?? Array.from({ length: count }, () => 0))];
-      counts[nextVariant] = (counts[nextVariant] ?? 0) + 1;
-      return { ...current, [key]: counts };
+      const nextCounts = [...(current[key] ?? Array.from({ length: count }, () => 0))];
+      nextCounts[nextVariant] = (nextCounts[nextVariant] ?? 0) + 1;
+      return { ...current, [key]: nextCounts };
     });
   }
   function record(actionId: string, status: Log['status'], note?: string) {
@@ -149,6 +150,12 @@ function OscePage() {
     if (status === 'done') {
       const result = getClinicalResult(station, currentVariant, actionId);
       if (result) setClinicalResults((current) => ({ ...current, [actionId]: result }));
+    } else {
+      setClinicalResults((current) => {
+        const next = { ...current };
+        delete next[actionId];
+        return next;
+      });
     }
   }
   function perform(actionId: string) {
@@ -219,8 +226,8 @@ function OscePage() {
       if (patientAudio) void speak(data.reply);
     } catch (reason) {
       setAiError(reason instanceof Error ? reason.message : 'Não foi possível continuar a conversa com IA.');
-      const hit = station.patientReplies.find((item) => item.match.test(text));
-      const reply = station.id === 'birads' && currentVariant?.patientReply && /resultado|exame|laudo|mamografia/i.test(text) ? currentVariant.patientReply : hit?.reply ?? 'A paciente escuta e aguarda que você continue a avaliação.';
+      const hit = currentVariant ? undefined : station.patientReplies.find((item) => item.match.test(text));
+      const reply = hit?.reply ?? 'A paciente escuta e aguarda que você continue a avaliação.';
       setChat((current) => [...current, { role: 'patient', text: reply }]);
     } finally { setAiPending(false); }
   }
@@ -231,11 +238,10 @@ function OscePage() {
       if (error) throw new Error(await functionErrorMessage(error, 'Não foi possível processar o áudio. Tente gravar novamente.'));
       if (typeof data?.transcript !== 'string' || typeof data?.reply !== 'string') throw new Error(data?.error ?? 'A resposta de voz ficou indisponível.');
       const conversation = [...chat, { role: 'student' as const, text: data.transcript }];
-      const voiceReply = station.id === 'birads' && currentVariant?.patientReply && /resultado|exame|laudo|mamografia/i.test(data.transcript) ? currentVariant.patientReply : data.reply;
-      setChat([...conversation, { role: 'patient', text: voiceReply }]);
+      setChat([...conversation, { role: 'patient', text: data.reply }]);
       setVoicePending(false);
       void evaluateInBackground(conversation, logs.map((item) => item.actionId));
-      if (patientAudio) void speak(voiceReply);
+      if (patientAudio) void speak(data.reply);
     } catch (reason) { setVoiceError(reason instanceof Error ? reason.message : 'Não foi possível processar o áudio.'); }
     finally { setVoicePending(false); }
   }
@@ -310,12 +316,13 @@ function OscePage() {
   const hasTools = ['preventivo', 'pressao', 'imc', 'birads', 'volvo'].includes(station.id);
   const busy = aiPending || voicePending;
 
-  const viewer = (station.id === 'birads' || station.id === 'volvo') && <article className="osce-viewer"><div className="flex items-center gap-2"><Image size={18} /><strong>{station.id === 'birads' ? 'Laudo mamográfico · representação textual' : 'Exame de imagem · descrição textual'}</strong></div><p>{station.id === 'birads' ? 'Não há mamografia real anexada. O conteúdo abaixo é um laudo textual educacional previamente definido para esta tentativa.' : 'Não há imagem real anexada. Os achados textuais do cenário são educacionais.'}</p><Button size="sm" variant="outline" onClick={() => { setExamOpened((open) => !open); if (!recorded.has(station.id === 'birads' ? 'viewer' : 'tests')) record(station.id === 'birads' ? 'viewer' : 'tests', 'done', 'Exame acessado e disponibilizado.'); }}>{examOpened ? 'Fechar exame' : 'Abrir / revisar exame'}</Button>{examOpened && <div className="osce-exam-finding"><strong>Achados:</strong> {station.id === 'birads' ? currentVariant?.finding ?? 'Não há resultado cadastrado para esta variante.' : variant === 0 ? 'Distensão colônica com configuração compatível com volvo de sigmoide; o caso não descreve sinais de perfuração ou isquemia.' : variant === 1 ? 'Achados de imagem levantam suspeita de comprometimento isquêmico; correlacionar com quadro clínico.' : 'Presença de ar livre intraperitoneal, achado preocupante para perfuração.'}<p><strong>Data:</strong> {station.id === 'birads' ? currentVariant?.examDate ?? 'Não informada' : 'Representação textual do caso'}{station.id === 'birads' && currentVariant?.comparison ? ` · ${currentVariant.comparison}` : ''}</p>{station.id === 'birads' && currentVariant?.limitation && <p><strong>Limitação:</strong> {currentVariant.limitation}</p>}</div>}</article>;
+  const viewerResult = getClinicalResult(station, currentVariant, 'viewer');
+  const viewer = (station.id === 'birads' || station.id === 'volvo') && <article className="osce-viewer"><div className="flex items-center gap-2"><Image size={18} /><strong>{station.id === 'birads' ? 'Laudo mamográfico · representação textual' : 'Exame de imagem · descrição textual'}</strong></div><p>{station.id === 'birads' ? 'Não há mamografia real anexada. O conteúdo abaixo é o laudo textual educacional desta variante.' : 'Não há imagem real anexada. A descrição abaixo é o resultado textual educacional desta variante.'}</p><Button size="sm" variant="outline" onClick={() => { setExamOpened((open) => !open); if (!recorded.has('viewer')) record('viewer', 'done', 'Exame acessado e disponibilizado.'); }}>{examOpened ? 'Fechar exame' : 'Abrir / revisar exame'}</Button>{examOpened && <div className="osce-exam-finding"><strong>Achados:</strong> {viewerResult?.content ?? 'Não há resultado cadastrado para esta variante.'}{station.id === 'birads' && <><p><strong>Data:</strong> {currentVariant?.examDate ?? 'Não informada'}{currentVariant?.comparison ? ` · ${currentVariant.comparison}` : ''}</p>{currentVariant?.limitation && <p><strong>Limitação:</strong> {currentVariant.limitation}</p>}</>}</div>}</article>;
 
   const tools = <div className="osce-tools-stack">
     {viewer}
     {station.id === 'preventivo' && <article className="osce-tools"><div className="flex items-center gap-2"><Stethoscope size={18} /><strong>Procedimento preventivo · sequência interativa</strong></div><p className="subtext">Selecione os materiais e registre cada etapa efetivamente realizada. A etapa de remoção só aparece após a coleta.</p><div className="osce-tool-pills">{['Espéculo adequado', 'Espátula de Ayre', 'Escova endocervical', 'Lâmina ou frasco identificado'].map((tool) => <button type="button" className={`osce-tool-button ${selectedTools.includes(tool) ? 'selected' : ''}`} key={tool} onClick={() => setSelectedTools((current) => current.includes(tool) ? current.filter((item) => item !== tool) : [...current, tool])}>{selectedTools.includes(tool) ? '✓ ' : '+ '}{tool}</button>)}</div><div className="osce-procedure-actions"><Button variant="outline" disabled={!selectedTools.includes('Espéculo adequado')} onClick={() => record('speculum', 'done')}>Introduzir e visualizar colo</Button><Button variant="outline" disabled={!recorded.has('speculum') || !selectedTools.some((tool) => tool.startsWith('Espátula') || tool.startsWith('Escova'))} onClick={() => { record('collect', 'done'); record('sample', selectedTools.includes('Lâmina ou frasco identificado') ? 'done' : 'skipped'); }}>Coletar e acondicionar amostra</Button><Button variant="outline" disabled={!recorded.has('collect')} onClick={() => record('remove_speculum', 'done')}>Retirar espéculo</Button></div><p className="subtext">Espéculo retirado: {recorded.has('remove_speculum') ? 'sim' : 'não'}.</p></article>}
-    {station.id === 'pressao' && <article className="osce-tools"><div className="flex items-center gap-2"><HeartPulse size={18} /><strong>Registro da medida</strong></div><div className="osce-measure-inputs"><label>Sistólica (mmHg)<input type="number" min="0" value={values['systolic'] ?? ''} onChange={(event) => setValues((prev) => ({ ...prev, systolic: event.target.value }))} /></label><label>Diastólica (mmHg)<input type="number" min="0" value={values['diastolic'] ?? ''} onChange={(event) => setValues((prev) => ({ ...prev, diastolic: event.target.value }))} /></label><Button variant="outline" onClick={() => { if (values['systolic'] && values['diastolic']) record('reading', 'done', `${values['systolic']}/${values['diastolic']} mmHg`); }}>Registrar PA</Button></div><p className="subtext">A prática digital não reproduz ausculta ou sons de Korotkoff.</p></article>}
+    {station.id === 'pressao' && <article className="osce-tools"><div className="flex items-center gap-2"><HeartPulse size={18} /><strong>Registro da medida</strong></div><div className="osce-measure-inputs"><label>Sistólica (mmHg)<input type="number" min="0" value={values['systolic'] ?? ''} onChange={(event) => setValues((prev) => ({ ...prev, systolic: event.target.value }))} /></label><label>Diastólica (mmHg)<input type="number" min="0" value={values['diastolic'] ?? ''} onChange={(event) => setValues((prev) => ({ ...prev, diastolic: event.target.value }))} /></label><Button variant="outline" onClick={() => { if (values['systolic'] && values['diastolic']) record('reading', 'done', `${values['systolic']}/${values['diastolic']} mmHg`); }}>Registrar PA</Button><Button variant="outline" disabled={!recorded.has('measure')} onClick={() => { const content = getClinicalResult(station, currentVariant, 'measure'); if (!content) return; const match = content.content.match(/(\d+)\s*\/\s*(\d+)/); if (!match) return; setValues((prev) => ({ ...prev, systolic: match[1]!, diastolic: match[2]! })); record('reading', 'done', `${match[1]}/${match[2]} mmHg`); }}>Usar resultado da variante</Button></div><p className="subtext">Ao registrar a aferição, os valores simulados da variante ficam disponíveis. A prática digital não reproduz ausculta ou sons de Korotkoff.</p></article>}
     {station.id === 'imc' && <article className="osce-tools"><div className="flex items-center gap-2"><HeartPulse size={18} /><strong>Registro antropométrico</strong></div><div className="osce-measure-inputs"><label>Peso (kg)<input type="number" min="0" step="0.1" value={values['weight'] ?? ''} onChange={(event) => setValues((prev) => ({ ...prev, weight: event.target.value }))} /></label><label>Altura (m)<input type="number" min="0" step="0.01" value={values['height'] ?? ''} onChange={(event) => setValues((prev) => ({ ...prev, height: event.target.value }))} /></label><div className="osce-bmi">{logs.some((item) => item.actionId === 'calculate' && item.status === 'done') ? `IMC ${values['bmi'] ?? '—'}` : 'IMC ainda não calculado'}</div><Button variant="outline" onClick={() => { if (values['weight'] && values['height'] && Number(values['height']) > 0) { record('weigh', 'done', `${values['weight']} kg`); record('height', 'done', `${values['height']} m`); } }}>Registrar medidas</Button><Button variant="outline" disabled={!values['weight'] || !values['height'] || Number(values['height']) <= 0} onClick={() => { const bmi = (Number(values['weight']) / Number(values['height']) ** 2).toFixed(1); setValues((current) => ({ ...current, bmi })); record('calculate', 'done', bmi); }}>Calcular IMC</Button></div><p className="subtext">O valor calculado é mostrado somente após selecionar Calcular IMC; a classificação exige referência adequada à população.</p></article>}
   </div>;
 
@@ -370,7 +377,7 @@ function OscePage() {
           </TabsList>
           <TabsContent value="checklist">{checklist}</TabsContent>
           {hasTools && <TabsContent value="tools">{tools}</TabsContent>}
-          <TabsContent value="results"><div className="osce-actions-body">{Object.entries(clinicalResults).map(([id, result]) => <article className="osce-exam-finding" key={id}><strong>{result.label}</strong><p>{result.content}</p><small>{result.source}</small></article>)}{!Object.keys(clinicalResults).length && <p className="subtext">Os achados aparecerão aqui quando você executar uma ação que disponibilize um resultado clínico.</p>}</div></TabsContent>
+          <TabsContent value="results"><div className="osce-actions-body">{Object.entries(clinicalResults).map(([id, result]) => <article className="osce-exam-finding" key={id}><strong>{result.label}</strong><p>{result.content}</p><small>{result.source}</small></article>)}{chat.filter((line) => line.role === 'patient').map((line, index) => <article className="osce-exam-finding" key={`patient-${index}`}><strong>Informação revelada na conversa</strong><p>{line.text}</p><small>Relato do paciente simulado</small></article>)}{!Object.keys(clinicalResults).length && !chat.some((line) => line.role === 'patient') && <p className="subtext">Os achados aparecerão aqui quando você executar uma ação que disponibilize um resultado clínico.</p>}</div></TabsContent>
         </Tabs>
         <p className="osce-note-line"><span>ⓘ</span>{mode === 'exam' ? 'Diagnóstico, checklist e conduta esperada não são exibidos antes de finalizar.' : 'Checklist com critérios educacionais iniciais; revise as referências clínicas atuais.'}</p>
       </aside>
