@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Activity, ArrowRight, Check, ClipboardCheck, Clock3, HeartPulse, Scissors, Stethoscope, Trophy, Users } from 'lucide-react';
+import { Activity, ArrowRight, Check, ClipboardCheck, HeartPulse, Scissors, Stethoscope, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { osceStations, type OsceMode, type OsceStation } from '@/lib/osce';
-import { formatClock, type Attempt } from './osce-types';
+import { OsceHistory } from './osce-history';
+import type { Attempt } from './osce-types';
 
 const categoryIcons = { Ginecologia: HeartPulse, Cirurgia: Scissors, 'Atenção Primária': Users, 'Habilidades clínicas': Activity } as const;
 
@@ -16,9 +17,10 @@ type Props = {
   onVariantChange: (value: number) => void;
   onStart: () => void;
   attempts: Attempt[];
+  historyMessage: string;
 };
 
-export function OscePicker({ mode, onModeChange, onFaculty, station, onSelect, variant, onVariantChange, onStart, attempts }: Props) {
+export function OscePicker({ mode, onModeChange, onFaculty, station, onSelect, variant, onVariantChange, onStart, attempts, historyMessage }: Props) {
   const [filter, setFilter] = useState<string>('Todas');
   const categories = useMemo(() => ['Todas', ...new Set(osceStations.map((item) => item.category))], []);
   const visible = osceStations.filter((item) => filter === 'Todas' || item.category === filter);
@@ -99,6 +101,7 @@ export function OscePicker({ mode, onModeChange, onFaculty, station, onSelect, v
 
       <p className="clinical-note mt-5">A simulação digital registra decisões e sequência, mas não certifica habilidade manual. Critérios educacionais iniciais dependem de revisão docente e validação clínica; versões vigentes e protocolos locais não foram verificados pelo aplicativo.</p>
 
+      {historyMessage && <p role="alert" className="osce-chat-alert mt-4">{historyMessage}</p>}
       {visibleAttempts.length > 0 && (
         <section className="osce-history mt-7">
           <div className="section-heading"><div><h2>Tentativas recentes</h2><p className="subtext">Seu histórico individual de prática OSCE.</p></div><Trophy size={18} className="text-primary" /></div>

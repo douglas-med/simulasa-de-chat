@@ -14,14 +14,16 @@ type Props = {
   seconds: number;
   competencies: Competency[];
   sequenceIssues: string[];
+  clinicalResults: Record<string, { label: string; content: string; source: string }>;
   saveMessage: string;
+  assessmentMessage: string;
   onRetry: () => void;
   onNewCase: () => void;
   canSelectNewCase: boolean;
   onBack: () => void;
 };
 
-export function OsceResults({ station, mode, variant, logs, score, seconds, competencies, sequenceIssues, saveMessage, onRetry, onNewCase, canSelectNewCase, onBack }: Props) {
+export function OsceResults({ station, mode, variant, logs, score, seconds, competencies, sequenceIssues, clinicalResults, saveMessage, assessmentMessage, onRetry, onNewCase, canSelectNewCase, onBack }: Props) {
   const [filter, setFilter] = useState('Todos');
   const tone = score >= 80 ? 'good' : score >= 50 ? 'mid' : 'low';
   const headline = score >= 80 ? 'Ótima execução!' : score >= 50 ? 'Bom caminho, falta consolidar' : 'Vale repetir esta estação';
@@ -36,7 +38,7 @@ export function OsceResults({ station, mode, variant, logs, score, seconds, comp
   function explanation(item: (typeof station.actions)[number], log: Log | undefined) {
     const notApplicable = variant?.nonApplicableActions?.includes(item.id) ?? false;
     const status = notApplicable ? 'na' : log?.status ?? 'skipped';
-    const expected = mode === 'exam' ? undefined : item.id === 'classify' ? variant?.expectedClassification : item.expected;
+    const expected = mode === 'exam' ? undefined : variant?.expectedAnswers?.[item.id] ?? (item.id === 'classify' ? variant?.expectedClassification : item.expected);
     const finding = variant?.physicalFindings?.[item.id] ?? ((item.id === 'viewer' && (variant?.examResult || variant?.finding)) ? variant.examResult ?? variant.finding : undefined);
     const observed = log?.note
       ? `Registro real da tentativa: “${log.note}”.`
@@ -67,7 +69,8 @@ export function OsceResults({ station, mode, variant, logs, score, seconds, comp
           <span className="tag">RESULTADO · {mode === 'exam' ? 'MODO PROVA' : 'TREINAMENTO'}</span>
           <h1>{headline}</h1>
           <p>{mode === 'exam' ? 'Estação OSCE' : `${station.title} · ${station.category}${variant ? ` · ${variant.label}` : ''}`}</p>
-          <p className="osce-result-meta"><Clock3 size={14} />{formatClock(seconds)} de atendimento{saveMessage ? <> · <Check size={14} />{saveMessage}</> : null}</p>
+          <p className="osce-result-meta"><Clock3 size={14} />{formatClock(seconds)} de atendimento{saveMessage ? <> · {saveMessage === 'Tentativa salva no histórico.' ? <Check size={14} /> : null}{saveMessage}</> : null}</p>
+          {assessmentMessage && <p role="alert" className="osce-chat-alert">{assessmentMessage}</p>}
           <p>{advice}</p>
           <div className="osce-result-actions">
             <Button onClick={onRetry}><RotateCcw />Repetir este caso</Button>
@@ -81,6 +84,7 @@ export function OsceResults({ station, mode, variant, logs, score, seconds, comp
         <section className="osce-panel">
           <h2>Desempenho por competência</h2>
           <div className="osce-competencies">{competencies.map((item) => <div key={item.category}><div className="flex justify-between text-xs"><strong>{item.category}</strong><span>{item.score === null ? 'Sem itens aplicáveis' : `${item.score}%`}</span></div><Progress value={item.score ?? 0} className="h-2 mt-2" /></div>)}</div>
+          {Object.keys(clinicalResults).length > 0 && <details className="osce-resolution mt-4"><summary>Achados consultados durante a tentativa</summary><div>{Object.entries(clinicalResults).map(([id, result]) => <article className="osce-exam-finding" key={id}><strong>{result.label}</strong><p>{result.content}</p><small>{result.source}</small></article>)}</div></details>}
           {sequenceIssues.map((issue) => <div className="critical-label mt-3" key={issue}><ShieldAlert size={12} />{issue}</div>)}
           {hasResolution && <details className="osce-resolution mt-4" open><summary>Resolução comentada do caso</summary><div>
             <p><strong>Resumo:</strong> {variant?.scenario ?? station.scenario}</p>
@@ -104,19 +108,18 @@ export function OsceResults({ station, mode, variant, logs, score, seconds, comp
               const detail = explanation(item, log);
               const status = detail.status;
               return <details className={`osce-review-row status-${status}`} key={item.id}>
-                <summary><span className="osce-review-mark">{status === 'done' ? <Check size={14} /> : status === 'partial' ? '½' : status === 'na' ? 'N/A' : '!'}</span><span><strong>{item.label}</strong><small>{statusLabels[status]}{detail.expected && item.id === 'classify' ? ` · Esperado neste caso: ${detail.expected}` : ''}</small></span></summary>
+                <summary><span className="osce-review-mark">{status === 'done' ? <Check size={14} /> : status === 'partial' ? '½' : status === 'na' ? 'N/A' : '!'}</span><span><strong>{mode === 'exam' ? `Etapa ${String(station.actions.indexOf(item) + 1).padStart(2, '0')}` : item.label}</strong><small>{statusLabels[status]}{mode === 'training' && detail.expected ? ` · Resposta esperada: ${detail.expected}` : ''}</small></span></summary>
                 <div className="osce-review-detail">
-                  <p><strong>O que era esperado:</strong> {detail.expected ?? item.tip}</p>
+                  <p><strong>O que era esperado:</strong> {mode === 'exam' ? 'Consulte os critérios de aprendizagem em treinamento; a prova não apresenta o gabarito detalhado.' : detail.expected ?? item.tip}</p>
                   <p><strong>O que você fez:</strong> {detail.observed}</p>
                   {status === 'wrong' && log?.note && <p><strong>Sua resposta registrada:</strong> {log.note}</p>}
-                  {detail.expected && item.id === 'classify' && <p><strong>Classificação esperada:</strong> {detail.expected}</p>}
-                  {detail.finding && <p><strong>Achado desta variante:</strong> {detail.finding}</p>}
+                  {mode === 'training' && detail.finding && <p><strong>Achado desta variante:</strong> {detail.finding}</p>}
                   <p><strong>O que faltou:</strong> {status === 'done' ? 'Nenhuma omissão foi registrada nesta ação.' : status === 'na' ? 'Nada; esta ação não era aplicável.' : status === 'skipped' ? 'A ação não foi registrada durante a tentativa.' : item.tip}</p>
-                  <p><strong>Por que importa:</strong> {detail.reason}</p>
-                  <p><strong>Como fazer corretamente:</strong> {detail.improvement}</p>
-                  <p><strong>Exemplo:</strong> {item.id === 'explain' ? 'Explique o achado em linguagem simples, confirme a compreensão da pessoa e combine os próximos passos.' : item.id === 'next' ? variant?.management ?? item.tip : 'Demonstre a ação conforme a sequência e os critérios descritos; ações manuais não podem ser avaliadas integralmente por esta simulação.'}</p>
-                  <p><strong>Referência:</strong> Não há referência específica verificada para este item. Conteúdo provisório sujeito a revisão clínica.</p>
-                  {item.critical && <p><strong>Limitação de segurança:</strong> A simulação registra a ação declarada, mas não avalia destreza manual real.</p>}
+                  <p><strong>Por que importa:</strong> {mode === 'exam' ? 'Reflita sobre a evidência e a sequência realizadas; o modo prova não apresenta a resolução específica antes da autoavaliação em treinamento.' : detail.reason}</p>
+                  {mode === 'training' && <p><strong>Como fazer corretamente:</strong> {detail.improvement}</p>}
+                  {mode === 'training' && <p><strong>Exemplo:</strong> {item.id === 'explain' ? 'Explique o achado em linguagem simples, confirme a compreensão da pessoa e combine os próximos passos.' : item.id === 'next' ? variant?.management ?? item.tip : 'Demonstre a ação conforme a sequência e os critérios descritos; ações manuais não podem ser avaliadas integralmente por esta simulação.'}</p>}
+                  {mode === 'training' && <p><strong>Referência:</strong> Não há referência específica verificada para este item. Conteúdo provisório sujeito a revisão clínica.</p>}
+                  {mode === 'training' && item.critical && <p><strong>Limitação de segurança:</strong> A simulação registra a ação declarada, mas não avalia destreza manual real.</p>}
                 </div>
               </details>;
             })}

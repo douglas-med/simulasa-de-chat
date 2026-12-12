@@ -29,6 +29,7 @@ export type OsceVariant = {
   examResult?: string;
   expectedInterpretation?: string;
   resolution?: string;
+  expectedAnswers?: Record<string, string>;
   validation?: 'provisional' | 'reference-checked' | 'clinically-reviewed';
   nonApplicableActions?: string[];
 };

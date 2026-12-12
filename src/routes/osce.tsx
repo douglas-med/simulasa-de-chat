@@ -52,12 +52,14 @@ function OscePage() {
   const [finished, setFinished] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
   const [attempts, setAttempts] = useState<Attempt[]>([]);
+  const [historyMessage, setHistoryMessage] = useState('');
   const [selectedTools, setSelectedTools] = useState<string[]>([]);
   const [examOpened, setExamOpened] = useState(false);
   const [clinicalResults, setClinicalResults] = useState<Record<string, { label: string; content: string; source: string }>>({});
   const [aiPending, setAiPending] = useState(false);
   const [aiError, setAiError] = useState('');
   const [evaluationError, setEvaluationError] = useState('');
+  const [evaluationPending, setEvaluationPending] = useState(false);
   const [examError, setExamError] = useState('');
   const [recording, setRecording] = useState(false);
   const [voicePending, setVoicePending] = useState(false);
@@ -70,8 +72,13 @@ function OscePage() {
 
   useEffect(() => () => { streamRef.current?.getTracks().forEach((track) => track.stop()); stopSpeech(); }, []);
   useEffect(() => {
-    if (!user) { setAttempts([]); return; }
-    void supabase.from('osce_station_sessions').select('id, station_id, station_title, mode, score, duration_seconds, created_at').eq('user_id', user.id).order('created_at', { ascending: false }).limit(250).then(({ data }) => {
+    if (!user) { setAttempts([]); setHistoryMessage(''); setHistoricalVariantUsage({}); return; }
+    void supabase.from('osce_station_sessions').select('id, station_id, station_title, mode, score, duration_seconds, created_at, action_log').eq('user_id', user.id).order('created_at', { ascending: false }).limit(250).then(({ data, error }) => {
+      if (error) {
+        setHistoryMessage('Não foi possível carregar o histórico de tentativas.');
+        return;
+      }
+      setHistoryMessage('');
       const rows = (data ?? []) as (Attempt & { station_id: string })[];
       setAttempts(rows.slice(0, 8));
       setHistoricalVariantUsage(() => {
@@ -109,7 +116,7 @@ function OscePage() {
   }, [stationId]);
 
   const recorded = useMemo(() => new Set(logs.map((item) => item.actionId)), [logs]);
-  const scoredLogs = mode === 'exam' ? logs.filter((item) => !['viewer', 'measure', 'weigh', 'height', 'orthostatic', 'vitals', 'exam', 'wound'].includes(item.actionId) || item.status === 'wrong') : logs;
+  const scoredLogs = logs;
   const score = useMemo(() => {
     const applicable = station.actions.filter((item) => !currentVariant?.nonApplicableActions?.includes(item.id) && scoredLogs.find((entry) => entry.actionId === item.id)?.status !== 'na');
     const max = applicable.reduce((sum, item) => sum + item.weight, 0);
@@ -193,7 +200,7 @@ function OscePage() {
     const item = station.actions.find((entry) => entry.id === actionId);
     if (!item || currentVariant?.nonApplicableActions?.includes(actionId)) return;
     const answer = values[actionId];
-    const expected = actionId === 'classify' && currentVariant?.expectedClassification ? currentVariant.expectedClassification : item.expected;
+    const expected = currentVariant?.expectedAnswers?.[actionId] ?? (actionId === 'classify' && currentVariant?.expectedClassification ? currentVariant.expectedClassification : item.expected);
     const correct = !expected || answer === expected;
     record(actionId, correct ? 'done' : 'wrong', answer);
   }
@@ -224,10 +231,10 @@ function OscePage() {
   }
   function applyUpdates(updates: { id: string; status: Log['status']; evidence: string }[], studentMessages: ChatLine[]) {
     const allowed = new Set(station.actions.map((item) => item.id));
-    const valid = updates.filter((update) => allowed.has(update.id) && !currentVariant?.nonApplicableActions?.includes(update.id) && ['done', 'partial', 'wrong'].includes(update.status) && studentMessages.some((entry) => entry.role === 'student' && entry.text.includes(update.evidence)) && (update.status !== 'done' || !['viewer', 'measure', 'weigh', 'height', 'orthostatic', 'vitals', 'exam', 'wound'].includes(update.id) || Boolean(getClinicalResult(station, currentVariant, update.id))));
-    if (!valid.length) return;
-    const newlyRecorded = valid.filter((update) => !logs.some((entry) => entry.actionId === update.id));
-    if (newlyRecorded.length) setPanel('checklist');
+  const valid = updates.filter((update) => allowed.has(update.id) && !station.actions.find((item) => item.id === update.id)?.options && !currentVariant?.nonApplicableActions?.includes(update.id) && ['done', 'partial', 'wrong'].includes(update.status) && studentMessages.some((entry) => entry.role === 'student' && entry.text.includes(update.evidence)) && (update.status !== 'done' || !['viewer', 'measure', 'weigh', 'height', 'orthostatic', 'vitals', 'exam', 'wound'].includes(update.id) || Boolean(getClinicalResult(station, currentVariant, update.id))));
+if (!valid.length) return;
+const newlyRecorded = valid.filter((update) => !logs.some((entry) => entry.actionId === update.id));
+if (newlyRecorded.length) setPanel('results');
     const results = newlyRecorded.flatMap((update) => {
       if (update.status !== 'done') return [];
       const result = getClinicalResult(station, currentVariant, update.id);
@@ -245,14 +252,17 @@ function OscePage() {
   }
   // Avaliação do checklist roda em segundo plano, sem atrasar a fala do paciente.
   async function evaluateInBackground(conversation: ChatLine[], completedIds: string[]) {
+    setEvaluationPending(true);
     try {
-      const { data, error } = await supabase.functions.invoke('osce-coach', { body: { task: 'evaluate', stationId: station.id, patient: currentPatient, scenario: evaluatorContext(), actions: station.actions.filter((item) => !currentVariant?.nonApplicableActions?.includes(item.id)).map((item) => ({ id: item.id, label: item.label, category: item.category })), completedActionIds: completedIds, messages: conversation.slice(-12) } });
+      const { data, error } = await supabase.functions.invoke('osce-coach', { body: { task: 'evaluate', stationId: station.id, patient: currentPatient, scenario: evaluatorContext(), actions: station.actions.filter((item) => !currentVariant?.nonApplicableActions?.includes(item.id) && !item.options).map((item) => ({ id: item.id, label: item.label, category: item.category })), completedActionIds: completedIds, messages: conversation.slice(-12) } });
       if (error) throw new Error(await functionErrorMessage(error, 'Não foi possível atualizar o checklist agora.'));
       if (!Array.isArray(data?.actions)) throw new Error(data?.error ?? 'A avaliação retornou um formato inválido.');
       applyUpdates(data.actions, conversation);
       setEvaluationError('');
     } catch (reason) {
       setEvaluationError(reason instanceof Error ? reason.message : 'Não foi possível gerar a avaliação verbal. As ações manuais continuam disponíveis.');
+    } finally {
+      setEvaluationPending(false);
     }
   }
   async function talk() {
@@ -269,7 +279,7 @@ function OscePage() {
       if (typeof data?.reply !== 'string') throw new Error(data?.error ?? 'A IA retornou uma resposta inválida.');
       setChat((current) => [...current, { role: 'patient', text: data.reply }]);
       setAiPending(false);
-      void evaluateInBackground(conversation, logs.map((item) => item.actionId));
+      if (mode === 'training') void evaluateInBackground(conversation, logs.map((item) => item.actionId));
       if (patientAudio) void speak(data.reply);
     } catch (reason) {
       setAiError(reason instanceof Error ? reason.message : 'Não foi possível continuar a conversa com IA.');
@@ -286,7 +296,7 @@ function OscePage() {
       const conversation = [...chat, { role: 'student' as const, text: data.transcript }];
       setChat([...conversation, { role: 'patient', text: data.reply }]);
       setVoicePending(false);
-      void evaluateInBackground(conversation, logs.map((item) => item.actionId));
+      if (mode === 'training') void evaluateInBackground(conversation, logs.map((item) => item.actionId));
       if (patientAudio) void speak(data.reply);
     } catch (reason) { setVoiceError(reason instanceof Error ? reason.message : 'Não foi possível processar o áudio.'); }
     finally { setVoicePending(false); }
@@ -311,18 +321,26 @@ function OscePage() {
   async function finish() {
     setConfirm(null);
     if (finished || aiPending || voicePending || recording) return;
+    if (evaluationPending) {
+      setExamError('A avaliação da conversa ainda está em andamento. Aguarde alguns segundos antes de finalizar.');
+      return;
+    }
     setFinished(true);
     setActive(false);
     stopSpeech();
     const missingResults = station.actions.filter((item) => ['viewer', 'measure', 'weigh', 'height', 'orthostatic', 'vitals', 'exam', 'wound'].includes(item.id) && logs.find((entry) => entry.actionId === item.id)?.status === 'done' && !getClinicalResult(station, currentVariant, item.id));
     if (missingResults.length) setExamError(`Resultado não cadastrado para: ${missingResults.map((item) => item.label).join(', ')}. Essas ações não foram verificadas por resultado clínico.`);
-    if (!user) return;
+    if (!user) {
+      setSaveMessage('Entre na sua conta para salvar esta tentativa no histórico.');
+      return;
+    }
+    setSaveMessage('Salvando tentativa…');
     const durationSeconds = seconds;
     const actionLog = station.actions.map((item) => {
       const entry = logs.find((logged) => logged.actionId === item.id);
-      return { action_id: item.id, label: item.label, category: item.category, weight: item.weight, critical: item.critical ?? false, status: currentVariant?.nonApplicableActions?.includes(item.id) ? 'na' : entry?.status ?? 'skipped', note: entry?.note ?? null };
+      return { action_id: item.id, label: item.label, category: item.category, weight: item.weight, critical: item.critical ?? false, status: currentVariant?.nonApplicableActions?.includes(item.id) ? 'na' : entry?.status ?? 'skipped', note: entry?.note ?? null, clinical_result: clinicalResults[item.id]?.content ?? null };
     });
-    const { data, error } = await supabase.from('osce_station_sessions').insert({ user_id: user.id, station_id: `${station.id}:${variant}`, station_title: `${station.title}${currentVariant && mode === 'training' ? ` · ${currentVariant.label}` : ''}`, mode, duration_seconds: durationSeconds, score, action_log: actionLog }).select('id, station_title, mode, score, duration_seconds, created_at').single();
+    const { data, error } = await supabase.from('osce_station_sessions').insert({ user_id: user.id, station_id: `${station.id}:${variant}`, station_title: `${station.title}${currentVariant && mode === 'training' ? ` · ${currentVariant.label}` : ''}`, mode, duration_seconds: durationSeconds, score, action_log: actionLog }).select('id, station_title, mode, score, duration_seconds, created_at, action_log').single();
     setSaveMessage(error ? 'Não foi possível salvar esta tentativa no histórico.' : 'Tentativa salva no histórico.');
     if (data) setAttempts((current) => [data as Attempt, ...current].slice(0, 8));
   }
@@ -337,7 +355,11 @@ function OscePage() {
   }
 
   if (facultyMode) return <FacultyOsce onExit={() => setFacultyMode(false)} onAttempt={(id, score, durationSeconds, actionLog) => {
-    if (!user) return;
+    if (!user) {
+      setSaveMessage('Entre na sua conta para salvar esta tentativa no histórico.');
+      return;
+    }
+    setSaveMessage('Salvando tentativa…');
     const item = stationById(id);
     void supabase.from('osce_station_sessions').insert({ user_id: user.id, station_id: id, station_title: item.title, mode: 'exam', duration_seconds: durationSeconds, score, action_log: actionLog }).select('id, station_title, mode, score, duration_seconds, created_at').single().then(({ data, error }) => {
       setSaveMessage(error ? 'Não foi possível salvar esta tentativa no histórico.' : 'Tentativa OSCE salva no histórico.');
@@ -346,7 +368,6 @@ function OscePage() {
   }} initialStationId={selectedId} saveMessage={saveMessage} />;
 
   const categories = [...new Set(station.actions.map((item) => item.category))];
-  const examVariantsWithExpectedClassification = mode === 'exam' && station.actions.some((item) => item.id === 'classify') && (station.variants ?? []).some((item) => item.expectedClassification);
   const competencyScores = categories.map((category) => {
     const items = station.actions.filter((item) => item.category === category && !currentVariant?.nonApplicableActions?.includes(item.id) && scoredLogs.find((entry) => entry.actionId === item.id)?.status !== 'na');
     const total = items.reduce((sum, item) => sum + item.weight, 0);
@@ -355,12 +376,12 @@ function OscePage() {
   });
   const sequenceIssues = station.id === 'preventivo' && recorded.has('remove_speculum') && !recorded.has('collect') && !currentVariant?.nonApplicableActions?.includes('collect') ? ['O espéculo foi retirado sem registro de coleta. A retirada é posterior à coleta quando indicada; se foi adiada, justifique a decisão.'] : [];
 
-  if (finished) return <OsceResults station={station} mode={mode} variant={examVariantsWithExpectedClassification ? { ...currentVariant, expectedClassification: undefined, expectedInterpretation: undefined, management: undefined, resolution: undefined, finding: undefined, examResult: undefined, physicalFindings: undefined } : currentVariant} logs={logs} score={score} seconds={seconds} competencies={competencyScores} sequenceIssues={sequenceIssues} saveMessage={saveMessage} onRetry={retryCase} onNewCase={newCaseSameTheme} canSelectNewCase={(station.variants?.length ?? 0) > 1} onBack={leaveStation} />;
+  if (finished) return <OsceResults station={station} mode={mode} variant={currentVariant} logs={logs} score={score} seconds={seconds} competencies={competencyScores} sequenceIssues={sequenceIssues} clinicalResults={clinicalResults} saveMessage={saveMessage} assessmentMessage={examError} onRetry={retryCase} onNewCase={newCaseSameTheme} canSelectNewCase={(station.variants?.length ?? 0) > 1} onBack={leaveStation} />;
 
-  if (!active) return <OscePicker mode={mode} onModeChange={(next) => { setMode(next); setFacultyMode(false); }} onFaculty={() => setFacultyMode(true)} station={station} onSelect={changeStation} variant={variant} onVariantChange={setVariant} onStart={start} attempts={attempts} />;
+  if (!active) return <OscePicker mode={mode} onModeChange={(next) => { setMode(next); setFacultyMode(false); }} onFaculty={() => setFacultyMode(true)} station={station} onSelect={changeStation} variant={variant} onVariantChange={setVariant} onStart={start} attempts={attempts} historyMessage={historyMessage} />;
 
   const currentScenario = currentVariant?.scenario ?? station.scenario;
-  const completeCount = logs.filter((item) => item.status === 'done').length;
+  const completeCount = logs.filter((item) => item.status === 'done' && !currentVariant?.nonApplicableActions?.includes(item.actionId)).length;
   const applicableActions = station.actions.filter((item) => !currentVariant?.nonApplicableActions?.includes(item.id));
   const pendingCount = Math.max(0, applicableActions.length - logs.filter((item) => !currentVariant?.nonApplicableActions?.includes(item.actionId)).length);
   const progressPct = applicableActions.length ? Math.round((logs.filter((item) => !currentVariant?.nonApplicableActions?.includes(item.actionId)).length / applicableActions.length) * 100) : 0;
@@ -372,7 +393,7 @@ function OscePage() {
 
   const tools = <div className="osce-tools-stack">
     {viewer}
-    {station.id === 'preventivo' && <article className="osce-tools"><div className="flex items-center gap-2"><Stethoscope size={18} /><strong>Procedimento preventivo · sequência interativa</strong></div><p className="subtext">Selecione os materiais e registre cada etapa efetivamente realizada. A etapa de remoção só aparece após a coleta.</p><div className="osce-tool-pills">{['Espéculo adequado', 'Espátula de Ayre', 'Escova endocervical', 'Lâmina ou frasco identificado'].map((tool) => <button type="button" className={`osce-tool-button ${selectedTools.includes(tool) ? 'selected' : ''}`} key={tool} onClick={() => setSelectedTools((current) => current.includes(tool) ? current.filter((item) => item !== tool) : [...current, tool])}>{selectedTools.includes(tool) ? '✓ ' : '+ '}{tool}</button>)}</div><div className="osce-procedure-actions"><Button variant="outline" disabled={!selectedTools.includes('Espéculo adequado')} onClick={() => record('speculum', 'done')}>Introduzir e visualizar colo</Button><Button variant="outline" disabled={!recorded.has('speculum') || !selectedTools.some((tool) => tool.startsWith('Espátula') || tool.startsWith('Escova'))} onClick={() => { record('collect', 'done'); record('sample', selectedTools.includes('Lâmina ou frasco identificado') ? 'done' : 'skipped'); }}>Coletar e acondicionar amostra</Button><Button variant="outline" disabled={!recorded.has('collect')} onClick={() => record('remove_speculum', 'done')}>Retirar espéculo</Button></div><p className="subtext">Espéculo retirado: {recorded.has('remove_speculum') ? 'sim' : 'não'}.</p></article>}
+    {station.id === 'preventivo' && !currentVariant?.nonApplicableActions?.includes('speculum') && <article className="osce-tools"><div className="flex items-center gap-2"><Stethoscope size={18} /><strong>Procedimento preventivo · sequência interativa</strong></div><p className="subtext">Selecione os materiais e registre cada etapa efetivamente realizada. A etapa de remoção só aparece após a coleta.</p><div className="osce-tool-pills">{['Espéculo adequado', 'Espátula de Ayre', 'Escova endocervical', 'Lâmina ou frasco identificado'].map((tool) => <button type="button" className={`osce-tool-button ${selectedTools.includes(tool) ? 'selected' : ''}`} key={tool} onClick={() => setSelectedTools((current) => current.includes(tool) ? current.filter((item) => item !== tool) : [...current, tool])}>{selectedTools.includes(tool) ? '✓ ' : '+ '}{tool}</button>)}</div><div className="osce-procedure-actions"><Button variant="outline" disabled={!selectedTools.includes('Espéculo adequado')} onClick={() => record('speculum', 'done')}>Introduzir e visualizar colo</Button><Button variant="outline" disabled={!recorded.has('speculum') || !selectedTools.some((tool) => tool.startsWith('Espátula') || tool.startsWith('Escova'))} onClick={() => { record('collect', 'done'); record('sample', selectedTools.includes('Lâmina ou frasco identificado') ? 'done' : 'skipped'); }}>Coletar e acondicionar amostra</Button><Button variant="outline" disabled={!recorded.has('collect')} onClick={() => record('remove_speculum', 'done')}>Retirar espéculo</Button></div><p className="subtext">Espéculo retirado: {recorded.has('remove_speculum') ? 'sim' : 'não'}.</p></article>}
     {station.id === 'pressao' && <article className="osce-tools"><div className="flex items-center gap-2"><HeartPulse size={18} /><strong>Registro da medida</strong></div><div className="osce-measure-inputs"><label>Sistólica (mmHg)<input type="number" min="0" value={values['systolic'] ?? ''} onChange={(event) => setValues((prev) => ({ ...prev, systolic: event.target.value }))} /></label><label>Diastólica (mmHg)<input type="number" min="0" value={values['diastolic'] ?? ''} onChange={(event) => setValues((prev) => ({ ...prev, diastolic: event.target.value }))} /></label><Button variant="outline" onClick={() => { if (values['systolic'] && values['diastolic']) record('reading', 'done', `${values['systolic']}/${values['diastolic']} mmHg`); }}>Registrar PA</Button><Button variant="outline" disabled={!recorded.has('measure')} onClick={() => { const content = getClinicalResult(station, currentVariant, 'measure'); if (!content) return; const match = content.content.match(/(\d+)\s*\/\s*(\d+)/); if (!match) return; setValues((prev) => ({ ...prev, systolic: match[1]!, diastolic: match[2]! })); record('reading', 'done', `${match[1]}/${match[2]} mmHg`); }}>Usar resultado da variante</Button></div><p className="subtext">Ao registrar a aferição, os valores simulados da variante ficam disponíveis. A prática digital não reproduz ausculta ou sons de Korotkoff.</p></article>}
     {station.id === 'imc' && <article className="osce-tools"><div className="flex items-center gap-2"><HeartPulse size={18} /><strong>Registro antropométrico</strong></div><div className="osce-measure-inputs"><label>Peso (kg)<input type="number" min="0" step="0.1" value={values['weight'] ?? ''} onChange={(event) => setValues((prev) => ({ ...prev, weight: event.target.value }))} /></label><label>Altura (m)<input type="number" min="0" step="0.01" value={values['height'] ?? ''} onChange={(event) => setValues((prev) => ({ ...prev, height: event.target.value }))} /></label><div className="osce-bmi">{logs.some((item) => item.actionId === 'calculate' && item.status === 'done') ? `IMC ${values['bmi'] ?? '—'}` : 'IMC ainda não calculado'}</div><Button variant="outline" onClick={() => { if (values['weight'] && values['height'] && Number(values['height']) > 0) { record('weigh', 'done', `${values['weight']} kg`); record('height', 'done', `${values['height']} m`); } }}>Registrar medidas</Button><Button variant="outline" disabled={!values['weight'] || !values['height'] || Number(values['height']) <= 0} onClick={() => { const bmi = (Number(values['weight']) / Number(values['height']) ** 2).toFixed(1); setValues((current) => ({ ...current, bmi })); record('calculate', 'done', bmi); }}>Calcular IMC</Button></div><p className="subtext">O valor calculado é mostrado somente após selecionar Calcular IMC; a classificação exige referência adequada à população.</p></article>}
   </div>;
@@ -386,9 +407,9 @@ function OscePage() {
         <div className="osce-action-copy">
           <strong>{mode === 'exam' ? `Etapa ${String(actionIndex + 1).padStart(2, '0')}` : item.label}{mode === 'training' && item.critical && <span className="critical-label"><ShieldAlert size={12} />Crítico</span>}</strong>
           {mode === 'training' && <small>{currentVariant?.nonApplicableActions?.includes(item.id) ? 'Não aplicável a esta variante.' : log ? `${item.tip}${log.note ? ` Evidência: ${log.note}` : ''}` : 'Registre esta etapa após realizá-la.'}</small>}
-          {item.options && mode === 'exam' && item.id === 'classify' ? <input aria-label={`Decisão da etapa ${actionIndex + 1}`} value={values[item.id] ?? ''} onChange={(event) => setValues((prev) => ({ ...prev, [item.id]: event.target.value }))} placeholder="Registre sua classificação" /> : item.options && <select aria-label={item.label} value={values[item.id] ?? ''} onChange={(event) => setValues((prev) => ({ ...prev, [item.id]: event.target.value }))}><option value="">Selecionar resultado…</option>{item.options.map((option) => <option key={option}>{option}</option>)}</select>}
+          {(item.options || currentVariant?.expectedAnswers?.[item.id]) && (mode === 'exam' || !item.options ? <input aria-label={mode === 'exam' ? `Decisão da etapa ${actionIndex + 1}` : item.label} value={values[item.id] ?? ''} onChange={(event) => setValues((prev) => ({ ...prev, [item.id]: event.target.value }))} placeholder={mode === 'exam' ? 'Registre sua decisão' : 'Registre sua decisão clínica'} /> : <select aria-label={item.label} value={values[item.id] ?? ''} onChange={(event) => setValues((prev) => ({ ...prev, [item.id]: event.target.value }))}><option value="">Selecionar resultado…</option>{item.options?.map((option) => <option key={option}>{option}</option>)}</select>)}
         </div>
-        <div className="osce-action-buttons">{currentVariant?.nonApplicableActions?.includes(item.id) ? <span className="subtext">Não aplicável neste caso</span> : statusOrder.map((status) => <button key={status} type="button" disabled={status === 'done' && (item.id === 'viewer' || item.id === 'classify' || item.id === 'explain') && (item.id !== 'viewer' || !examOpened)} className={log?.status === status ? 'active' : ''} aria-pressed={log?.status === status} aria-label={`${statusLabels[status]}: ${mode === 'exam' ? `etapa ${actionIndex + 1}` : item.label}`} title={statusLabels[status]} onClick={() => record(item.id, status, values[item.id])}>{status === 'done' ? <Check size={14} /> : status === 'partial' ? '½' : status === 'wrong' ? '×' : status === 'na' ? 'N/A' : '—'}</button>)}{item.options && <Button size="sm" variant="outline" disabled={!values[item.id] || (item.id === 'classify' && !examOpened)} onClick={() => perform(item.id)}>{mode === 'exam' ? 'Registrar decisão' : 'Registrar escolha'}</Button>}</div>
+        <div className="osce-action-buttons">{currentVariant?.nonApplicableActions?.includes(item.id) ? <span className="subtext">Não aplicável neste caso</span> : item.options || currentVariant?.expectedAnswers?.[item.id] ? <Button size="sm" variant="outline" disabled={!values[item.id] || (item.id === 'classify' && !examOpened)} onClick={() => perform(item.id)}>{mode === 'exam' ? 'Registrar decisão' : 'Registrar escolha'}</Button> : statusOrder.map((status) => <button key={status} type="button" disabled={status === 'done' && (item.id === 'viewer' || item.id === 'explain') && (item.id !== 'viewer' || !examOpened)} className={log?.status === status ? 'active' : ''} aria-pressed={log?.status === status} aria-label={`${statusLabels[status]}: ${mode === 'exam' ? `etapa ${actionIndex + 1}` : item.label}`} title={statusLabels[status]} onClick={() => record(item.id, status, values[item.id])}>{status === 'done' ? <Check size={14} /> : status === 'partial' ? '½' : status === 'wrong' ? '×' : status === 'na' ? 'N/A' : '—'}</button>)}</div>
       </div>;
     })}</div>)}
   </div>;
@@ -402,7 +423,7 @@ function OscePage() {
       </div>
       <div className="osce-live-meta">
         <div className="osce-timer" title="Tempo decorrido"><Clock3 size={16} />{formatClock(seconds)}</div>
-        <Button onClick={() => setConfirm('finish')} disabled={busy || recording}><Check />Finalizar estação</Button>
+        <Button onClick={() => setConfirm('finish')} disabled={busy || recording || evaluationPending}><Check />Finalizar estação</Button>
       </div>
     </header>
 
@@ -418,9 +439,10 @@ function OscePage() {
         <div className="osce-progress-card">
           <div className="flex items-baseline justify-between"><strong>Progresso</strong><span className="osce-progress-count">{logs.filter((item) => !currentVariant?.nonApplicableActions?.includes(item.actionId)).length}/{applicableActions.length} etapas aplicáveis</span></div>
           <Progress value={progressPct} className="h-2 mt-3" />
-          <small>{completeCount} corretas · {pendingCount} pendentes. {mode === 'exam' ? 'Feedback aparece só ao finalizar.' : 'Dicas aparecem ao registrar cada etapa.'}</small>
+          <small>{mode === 'exam' ? `${logs.filter((item) => !currentVariant?.nonApplicableActions?.includes(item.actionId)).length} registradas · ${pendingCount} pendentes. Feedback aparece só ao finalizar.` : `${completeCount} corretas · ${pendingCount} pendentes. Dicas aparecem ao registrar cada etapa.`}{evaluationPending ? ' Avaliando conversa…' : ''}</small>
         </div>
-        {(examError || evaluationError) && <div role="alert" className="osce-chat-alert">{examError || evaluationError}</div>}
+        {examError && <div role="alert" className="osce-chat-alert">{examError}</div>}
+        {evaluationError && <div role="alert" className="osce-chat-alert">{evaluationError}</div>}
         <Tabs value={panel} onValueChange={setPanel} className="osce-tabs">
           <TabsList className="osce-tabs-list">
             <TabsTrigger value="checklist">Checklist</TabsTrigger>

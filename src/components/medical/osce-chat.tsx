@@ -98,7 +98,7 @@ export function OsceChat(props: Props) {
             <div><small>{patient}</small><p className="osce-typing" aria-label="Paciente está respondendo"><i /><i /><i /></p></div>
           </div>
         )}
-        {props.error && <p role="alert" className="osce-chat-alert">{props.error} Uma resposta simplificada foi usada no lugar.</p>}
+        {props.error && <p role="alert" className="osce-chat-alert">{props.error} A mensagem não foi processada. Tente novamente.</p>}
         {props.voiceError && <p role="alert" className="osce-chat-alert">{props.voiceError}</p>}
       </div>
 

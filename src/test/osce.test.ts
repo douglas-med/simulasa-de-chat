@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getClinicalResult } from '@/lib/osce-clinical-results';
+import { calculateOsceScore } from '@/lib/osce-attempt';
 import { osceStations } from '@/lib/osce';
 import { selectNextVariantIndex } from '@/lib/osce-variants';
 
@@ -28,6 +29,15 @@ describe('OSCE stations', () => {
         for (const key of Object.keys(variant.physicalFindings ?? {})) {
           expect(actionIds.has(key), `${station.id}/${variant.label}: ${key}`).toBe(true);
         }
+      }
+    }
+  });
+
+  it('declares only valid action IDs as non-applicable', () => {
+    for (const station of osceStations) {
+      const actionIds = new Set(station.actions.map((item) => item.id));
+      for (const variant of station.variants ?? []) {
+        expect((variant.nonApplicableActions ?? []).every((id) => actionIds.has(id)), `${station.id}/${variant.label}`).toBe(true);
       }
     }
   });
@@ -62,6 +72,13 @@ describe('OSCE stations', () => {
     expect(selectNextVariantIndex(4, [2, 1, 0, 0], 2, () => 0)).toBe(3);
     expect(selectNextVariantIndex(2, [0, 0], 0, () => 0)).toBe(1);
     expect(selectNextVariantIndex(1, [0], 0)).toBe(-1);
+  });
+
+  it('excludes non-applicable actions from the score denominator', () => {
+    const station = osceStations.find((item) => item.id === 'sutura')!;
+    const variant = station.variants?.find((item) => item.nonApplicableActions?.includes('stitch1'))!;
+    const logs = station.actions.filter((item) => !variant.nonApplicableActions?.includes(item.id)).map((item) => ({ actionId: item.id, status: 'done' as const }));
+    expect(calculateOsceScore(station, variant, logs)).toBe(100);
   });
 
   it('provides findings only through the corresponding clinical action', () => {
