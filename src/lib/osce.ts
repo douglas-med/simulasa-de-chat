@@ -30,6 +30,7 @@ export type OsceVariant = {
   expectedInterpretation?: string;
   resolution?: string;
   validation?: 'provisional' | 'reference-checked' | 'clinically-reviewed';
+  nonApplicableActions?: string[];
 };
 export type OsceStation = {
   id: string;
@@ -64,7 +65,7 @@ export const osceStations: OsceStation[] = [
       action('speculum', 'Introduzir espéculo e visualizar o colo', 'Execução técnica', 'Lubrificação e técnica devem seguir protocolo do método e serviço.'),
       action('collect', 'Realizar coleta conforme método do cenário', 'Execução técnica', 'A coleta deve seguir o método validado adotado pelo serviço.'),
       action('sample', 'Acondicionar e identificar a amostra', 'Execução técnica', 'Identifique a amostra junto à paciente e encaminhe conforme fluxo local.'),
-      action('remove_speculum', 'Retirar o espéculo antes de concluir', 'Finalização', 'Etapa obrigatória de encerramento: retire o espéculo com visualização e cuidado.', 3, true),
+      action('remove_speculum', 'Retirar o espéculo após a coleta, se realizada', 'Finalização', 'Após concluir a coleta indicada, retire o espéculo com visualização e cuidado. Se a coleta for adiada, registre a justificativa e não execute uma etapa incompatível.', 3, true),
       action('comfort', 'Verificar conforto e orientar acompanhamento', 'Orientações', 'Oriente como e quando acessar o resultado e o seguimento conforme protocolo vigente.'),
     ],
     patientReplies: [
@@ -134,8 +135,8 @@ export const osceStations: OsceStation[] = [
       action('consent', 'Explicar procedimento, obter consentimento e preparar campo', 'Preparação', 'Explique riscos e obtenha consentimento.'),
       action('clean', 'Irrigar, limpar e anestesiar quando indicado', 'Preparação', 'Irrigue e explore conforme necessidade; antissepsia e anestesia segundo protocolo.'),
       action('tools', 'Selecionar fio e manipular instrumentos', 'Execução técnica', 'Escolha material adequado à localização; prática digital não avalia destreza manual real.'),
-      action('stitch1', 'Executar primeiro ponto simples', 'Execução técnica', 'Aproxime as bordas sem tensão excessiva e registre a execução do primeiro ponto.'),
-      action('stitch2', 'Executar segundo ponto simples', 'Execução técnica', 'A quantidade realizada é registrada como ação, não substitui avaliação presencial.'),
+      action('stitch1', 'Executar primeiro ponto simples se indicado', 'Execução técnica', 'Execute somente após avaliar e decidir que fechamento primário é apropriado; a variante pode exigir outra abordagem.'),
+      action('stitch2', 'Executar segundo ponto simples se indicado', 'Execução técnica', 'O segundo ponto só é aplicável quando fechamento primário foi indicado. A quantidade não substitui avaliação presencial.'),
       action('dressing', 'Reavaliar aproximação e realizar curativo se indicado', 'Finalização', 'Confira perfusão, aproximação e hemostasia; faça curativo conforme necessário.'),
       action('sharps', 'Descartar agulha no recipiente de perfurocortantes', 'Biossegurança', 'Descarte imediatamente sem reencapar; recipiente apropriado para perfurocortantes.', 3, true),
       action('prescription', 'Registrar prescrição e cuidados domiciliares', 'Prescrição', 'Antibiótico não é obrigatório para toda sutura; individualize indicação.'),

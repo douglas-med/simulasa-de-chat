@@ -22,8 +22,9 @@ export function OscePicker({ mode, onModeChange, onFaculty, station, onSelect, v
   const [filter, setFilter] = useState<string>('Todas');
   const categories = useMemo(() => ['Todas', ...new Set(osceStations.map((item) => item.category))], []);
   const visible = osceStations.filter((item) => filter === 'Todas' || item.category === filter);
-  const average = attempts.length ? Math.round(attempts.reduce((sum, item) => sum + item.score, 0) / attempts.length) : null;
   const exam = mode === 'exam';
+  const visibleAttempts = attempts.filter((attempt) => !exam || attempt.mode !== 'exam');
+  const average = visibleAttempts.length ? Math.round(visibleAttempts.reduce((sum, item) => sum + item.score, 0) / visibleAttempts.length) : null;
 
   return (
     <main className="page osce-page">
@@ -34,7 +35,7 @@ export function OscePicker({ mode, onModeChange, onFaculty, station, onSelect, v
           <p>Converse com pacientes simulados, execute as etapas clínicas e receba feedback por competência. Siga os 3 passos abaixo para começar.</p>
         </div>
         <div className="osce-hero-stats">
-          <div><strong>{attempts.length}</strong><span>tentativas recentes</span></div>
+          <div><strong>{visibleAttempts.length}</strong><span>tentativas recentes</span></div>
           <div><strong>{average === null ? '—' : `${average}%`}</strong><span>média de acertos</span></div>
         </div>
       </section>
@@ -71,7 +72,7 @@ export function OscePicker({ mode, onModeChange, onFaculty, station, onSelect, v
             <button type="button" aria-pressed={selected} className={`osce-station-card ${selected ? 'selected' : ''}`} key={item.id} onClick={() => onSelect(item.id)}>
               <span className="osce-station-top"><span className="osce-station-icon"><Icon size={18} /></span>{selected ? <span className="osce-selected-badge"><Check size={12} />Selecionada</span> : <span className="tag">{item.category}</span>}</span>
               <strong>{exam ? `Estação ${String(index + 1).padStart(2, '0')}` : item.title}</strong>
-              <span className="osce-station-meta">{exam ? 'Caso clínico reservado' : `${item.patient}, ${item.age} anos · ${item.actions.length} ações avaliáveis`}</span>
+              <span className="osce-station-meta">{exam ? 'Caso clínico reservado' : `${item.actions.length} ações avaliáveis · ${item.variants?.length ?? 1} casos`}</span>
             </button>
           );
         })}
@@ -84,23 +85,25 @@ export function OscePicker({ mode, onModeChange, onFaculty, station, onSelect, v
           <h3>{exam ? 'Estação selecionada' : station.title}</h3>
           <p>{exam ? 'Leia as instruções da porta e conduza o atendimento. Diagnóstico e critérios ficam reservados até a finalização.' : station.door}</p>
         </div>
-        {station.variants && (
-          <label className="osce-variant">Variação clínica
+        {station.variants && !exam && (
+          <label className="osce-variant">Caso direcionado
             <select value={variant} onChange={(event) => onVariantChange(Number(event.target.value))}>
-              {station.variants.map((item, index) => <option key={item.label} value={index}>{exam ? `Variação ${String.fromCharCode(65 + index)}` : item.label}</option>)}
+              <option value={-1}>Sortear variante</option>
+              {station.variants.map((item, index) => <option key={item.label} value={index}>{item.label}</option>)}
             </select>
           </label>
         )}
+        {station.variants && exam && <p className="subtext">Uma variante será sorteada ao iniciar, sem revelar o diagnóstico.</p>}
         <Button size="lg" className="osce-start-button" onClick={onStart}><ClipboardCheck />Iniciar {exam ? 'prova' : 'treinamento'}<ArrowRight /></Button>
       </section>
 
       <p className="clinical-note mt-5">A simulação digital registra decisões e sequência, mas não certifica habilidade manual. Critérios educacionais iniciais dependem de revisão docente e validação clínica; versões vigentes e protocolos locais não foram verificados pelo aplicativo.</p>
 
-      {attempts.length > 0 && (
+      {visibleAttempts.length > 0 && (
         <section className="osce-history mt-7">
           <div className="section-heading"><div><h2>Tentativas recentes</h2><p className="subtext">Seu histórico individual de prática OSCE.</p></div><Trophy size={18} className="text-primary" /></div>
           <div className="osce-history-list">
-            {attempts.map((attempt) => (
+            {visibleAttempts.map((attempt) => (
               <div className="osce-history-row" key={attempt.id}>
                 <strong>{attempt.station_title}</strong>
                 <span>{attempt.mode === 'exam' ? 'Prova' : 'Treinamento'}</span>

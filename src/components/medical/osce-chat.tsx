@@ -6,7 +6,7 @@ export type ChatLine = { role: 'patient' | 'student'; text: string };
 
 type Props = {
   patient: string;
-  age: number;
+  age?: number;
   lines: ChatLine[];
   message: string;
   onMessageChange: (value: string) => void;
@@ -52,7 +52,7 @@ export function OsceChat(props: Props) {
           <strong>{patient}</strong>
           <small>
             <i className={`osce-presence ${busy ? 'busy' : ''}`} />
-            {busy ? 'Respondendo…' : `${age} anos · Paciente simulado`}
+            {busy ? 'Respondendo…' : age === undefined ? 'Paciente simulado' : `${age} anos · Paciente simulado`}
           </small>
         </div>
         <button
