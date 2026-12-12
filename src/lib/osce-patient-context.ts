@@ -19,7 +19,9 @@ export function buildEvaluatorContext(station: OsceStation, variant?: OsceVarian
     variant?.expectedClassification ? `Classificação esperada: ${variant.expectedClassification}` : '',
     variant?.expectedInterpretation ? `Interpretação esperada: ${variant.expectedInterpretation}` : '',
     variant?.management ? `Conduta específica: ${variant.management}` : '',
+    variant?.resolution ? `Resolução comentada: ${variant.resolution}` : '',
     variant?.physicalFindings ? `Achados por ação: ${JSON.stringify(variant.physicalFindings)}` : '',
+    variant?.expectedAnswers ? `Respostas estruturadas esperadas: ${JSON.stringify(variant.expectedAnswers)}` : '',
     variant?.validation === 'provisional' ? 'Conteúdo provisório educacional, sem validação clínica documental confirmada; avalie apenas a tarefa e evidências desta simulação, não apresente como diretriz definitiva.' : '',
   ].filter(Boolean).join('\n');
 }

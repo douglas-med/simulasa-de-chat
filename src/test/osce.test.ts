@@ -3,6 +3,7 @@ import { getClinicalResult } from '@/lib/osce-clinical-results';
 import { calculateOsceScore } from '@/lib/osce-attempt';
 import { osceStations } from '@/lib/osce';
 import { selectNextVariantIndex } from '@/lib/osce-variants';
+import { buildEvaluatorContext, buildPatientContext } from '@/lib/osce-patient-context';
 
 describe('OSCE stations', () => {
   it('provides the ten currently registered station themes', () => {
@@ -11,8 +12,11 @@ describe('OSCE stations', () => {
     ]);
   });
 
-  it('contains 48 uniquely identified variants with unique action IDs per station', () => {
+  it('contains the intended 48-variant distribution and unique action IDs per station', () => {
     const variants = osceStations.flatMap((station) => station.variants ?? []);
+    expect(Object.fromEntries(osceStations.map((station) => [station.id, station.variants?.length ?? 0]))).toEqual({
+      preventivo: 5, vaginose: 5, birads: 7, sutura: 5, volvo: 3, hernia: 3, queda: 5, psoriase: 5, pressao: 5, imc: 5,
+    });
     expect(variants).toHaveLength(48);
     expect(osceStations.every((station) => new Set(station.actions.map((item) => item.id)).size === station.actions.length)).toBe(true);
     expect(osceStations.every((station) => new Set((station.variants ?? []).map((item) => item.label)).size === (station.variants ?? []).length)).toBe(true);
@@ -33,13 +37,17 @@ describe('OSCE stations', () => {
     }
   });
 
-  it('declares only valid action IDs as non-applicable', () => {
+  it('declares only valid action IDs as non-applicable and provides conditional cases for prevention and suturing', () => {
     for (const station of osceStations) {
       const actionIds = new Set(station.actions.map((item) => item.id));
       for (const variant of station.variants ?? []) {
         expect((variant.nonApplicableActions ?? []).every((id) => actionIds.has(id)), `${station.id}/${variant.label}`).toBe(true);
       }
     }
+    const preventive = osceStations.find((station) => station.id === 'preventivo')!;
+    expect(preventive.variants?.some((variant) => variant.nonApplicableActions?.includes('remove_speculum'))).toBe(true);
+    const suture = osceStations.find((station) => station.id === 'sutura')!;
+    expect(suture.variants?.filter((variant) => variant.nonApplicableActions?.includes('stitch1'))).toHaveLength(2);
   });
 
   it('marks high-risk procedural omissions and emergency decisions as critical', () => {
@@ -86,11 +94,14 @@ describe('OSCE stations', () => {
     const fallVariant = fallStation.variants?.[0];
     const orthostatic = getClinicalResult(fallStation, fallVariant, 'orthostatic');
     expect(orthostatic?.content).toContain('tontura');
-    expect(orthostatic?.source).toBe('descrição textual educacional');
+    expect(orthostatic?.source).toBe('medida simulada');
 
     const pressureStation = osceStations.find((item) => item.id === 'pressao')!;
     expect(getClinicalResult(pressureStation, pressureStation.variants?.[0], 'measure')?.content).toContain('124/78');
     expect(getClinicalResult(pressureStation, pressureStation.variants?.[0], 'reading')).toBeUndefined();
+    expect(getClinicalResult(pressureStation, pressureStation.variants?.[4], 'measure')).toBeUndefined();
+    const fallVitalsStation = osceStations.find((item) => item.id === 'queda')!;
+    expect(getClinicalResult(fallVitalsStation, fallVitalsStation.variants?.[4], 'vitals')).toBeUndefined();
 
     const volvulus = osceStations.find((item) => item.id === 'volvo')!;
     const volvulusVariant = volvulus.variants?.[0];
@@ -105,5 +116,12 @@ describe('OSCE stations', () => {
     expect(getClinicalResult(station, variant, 'weigh')?.content).toContain('72,4 kg');
     expect(getClinicalResult(station, variant, 'height')?.content).toContain('1,74 m');
     expect(getClinicalResult(station, variant, 'calculate')).toBeUndefined();
+  });
+
+  it('keeps evaluator-only answer keys out of patient prompts', () => {
+    const station = osceStations.find((item) => item.id === 'birads')!;
+    const variant = station.variants?.[0];
+    expect(buildPatientContext(station, variant)).not.toContain(variant?.expectedClassification);
+    expect(buildEvaluatorContext(station, variant)).toContain(variant?.expectedClassification);
   });
 });

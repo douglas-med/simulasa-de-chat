@@ -25,8 +25,8 @@ export function OscePicker({ mode, onModeChange, onFaculty, station, onSelect, v
   const categories = useMemo(() => ['Todas', ...new Set(osceStations.map((item) => item.category))], []);
   const visible = osceStations.filter((item) => filter === 'Todas' || item.category === filter);
   const exam = mode === 'exam';
-  const visibleAttempts = attempts.filter((attempt) => !exam || attempt.mode !== 'exam');
-  const average = visibleAttempts.length ? Math.round(visibleAttempts.reduce((sum, item) => sum + item.score, 0) / visibleAttempts.length) : null;
+  const trainingAttempts = attempts.filter((attempt) => attempt.mode === 'training');
+  const average = trainingAttempts.length ? Math.round(trainingAttempts.reduce((sum, item) => sum + item.score, 0) / trainingAttempts.length) : null;
 
   return (
     <main className="page osce-page">
@@ -37,8 +37,8 @@ export function OscePicker({ mode, onModeChange, onFaculty, station, onSelect, v
           <p>Converse com pacientes simulados, execute as etapas clínicas e receba feedback por competência. Siga os 3 passos abaixo para começar.</p>
         </div>
         <div className="osce-hero-stats">
-          <div><strong>{visibleAttempts.length}</strong><span>tentativas recentes</span></div>
-          <div><strong>{average === null ? '—' : `${average}%`}</strong><span>média de acertos</span></div>
+          <div><strong>{trainingAttempts.length}</strong><span>treinos salvos</span></div>
+          <div><strong>{average === null ? '—' : `${average}%`}</strong><span>média dos treinos</span></div>
         </div>
       </section>
 
@@ -55,7 +55,7 @@ export function OscePicker({ mode, onModeChange, onFaculty, station, onSelect, v
           {exam && <Check className="osce-mode-check" size={18} />}
         </button>
         <button type="button" onClick={onFaculty} className="osce-mode osce-mode-faculty">
-          <span className="osce-mode-icon"><Clock3 /></span>
+          <span className="osce-mode-icon"><ClipboardCheck /></span>
           <span><strong>OSCE fiel · 10º período</strong><small>Rodízio de 6 estações: 1 min de leitura, 5 min de execução e 1 min de devolutiva.</small></span>
           <ArrowRight className="osce-mode-check" size={18} />
         </button>
@@ -100,23 +100,8 @@ export function OscePicker({ mode, onModeChange, onFaculty, station, onSelect, v
       </section>
 
       <p className="clinical-note mt-5">A simulação digital registra decisões e sequência, mas não certifica habilidade manual. Critérios educacionais iniciais dependem de revisão docente e validação clínica; versões vigentes e protocolos locais não foram verificados pelo aplicativo.</p>
-
       {historyMessage && <p role="alert" className="osce-chat-alert mt-4">{historyMessage}</p>}
-      {visibleAttempts.length > 0 && (
-        <section className="osce-history mt-7">
-          <div className="section-heading"><div><h2>Tentativas recentes</h2><p className="subtext">Seu histórico individual de prática OSCE.</p></div><Trophy size={18} className="text-primary" /></div>
-          <div className="osce-history-list">
-            {visibleAttempts.map((attempt) => (
-              <div className="osce-history-row" key={attempt.id}>
-                <strong>{attempt.station_title}</strong>
-                <span>{attempt.mode === 'exam' ? 'Prova' : 'Treinamento'}</span>
-                <span className={`osce-score-pill ${attempt.score >= 80 ? 'good' : attempt.score >= 50 ? 'mid' : 'low'}`}>{attempt.score}%</span>
-                <small>{new Date(attempt.created_at).toLocaleDateString('pt-BR')} · {formatClock(attempt.duration_seconds)}</small>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+      <OsceHistory key={mode} attempts={attempts} mode={mode} message="" />
     </main>
   );
 }
