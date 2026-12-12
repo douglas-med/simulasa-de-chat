@@ -31,9 +31,10 @@ export function OsceResults({ station, mode, variant, logs, score, seconds, comp
   const filters = mode === 'exam' ? ['Todos', 'Registradas', 'Não registradas', 'Não aplicáveis'] : ['Todos', 'Acertos', 'Parciais', 'Incorretos', 'Não realizados', 'Não aplicáveis'];
   const rows = station.actions.map((item) => ({ item, log: logs.find((entry) => entry.actionId === item.id) }));
   const visibleRows = rows.filter(({ item, log }) => {
-    if (mode === 'exam' && variant?.nonApplicableActions?.includes(item.id)) return filter === 'Todos' || filter === 'Não aplicáveis';
-    const status = mode === 'exam' ? log ? 'done' : 'skipped' : variant?.nonApplicableActions?.includes(item.id) ? 'na' : log?.status ?? 'skipped';
-    return filter === 'Todos' || (mode === 'exam' && filter === 'Registradas' && Boolean(log)) || (mode === 'exam' && filter === 'Não registradas' && !log && status !== 'na') || (filter === 'Acertos' && status === 'done') || (filter === 'Parciais' && status === 'partial') || (filter === 'Incorretos' && status === 'wrong') || (filter === 'Não realizados' && status === 'skipped') || ((filter === 'Não aplicáveis' || (mode === 'exam' && filter === 'Não aplicáveis')) && status === 'na');
+    const na = variant?.nonApplicableActions?.includes(item.id) ?? false;
+    if (mode === 'exam' && na) return filter === 'Todos' || filter === 'Não aplicáveis';
+    const status = mode === 'exam' ? log ? 'done' : 'skipped' : na ? 'na' : log?.status ?? 'skipped';
+    return filter === 'Todos' || (mode === 'exam' && filter === 'Registradas' && Boolean(log)) || (mode === 'exam' && filter === 'Não registradas' && !log) || (mode !== 'exam' && filter === 'Acertos' && status === 'done') || (mode !== 'exam' && filter === 'Parciais' && status === 'partial') || (mode !== 'exam' && filter === 'Incorretos' && status === 'wrong') || (mode !== 'exam' && filter === 'Não realizados' && status === 'skipped') || (filter === 'Não aplicáveis' && status === 'na');
   });
 
   function explanation(item: (typeof station.actions)[number], log: Log | undefined) {
@@ -85,18 +86,23 @@ export function OsceResults({ station, mode, variant, logs, score, seconds, comp
         <section className="osce-panel">
           <h2>{mode === 'exam' ? 'Registro por competência' : 'Desempenho por competência'}</h2>
           {mode === 'exam' && <p className="subtext mb-3">Percentual de etapas registradas, sem avaliação de acerto.</p>}
-          <div className="osce-competencies">{competencies.map((item) => <div key={item.category}><div className="flex justify-between text-xs"><strong>{item.category}</strong><span>{item.score === null ? 'Sem itens aplicáveis' : mode === 'exam' ? `${Math.round(station.actions.filter((action) => action.category === item.category && !variant?.nonApplicableActions?.includes(action.id) && logs.some((entry) => entry.actionId === action.id)).length / Math.max(1, station.actions.filter((action) => action.category === item.category && !variant?.nonApplicableActions?.includes(action.id)).length) * 100)}% registradas` : `${item.score}%`}</span></div>{mode === 'exam' ? <Progress value={Math.round(station.actions.filter((action) => action.category === item.category && !variant?.nonApplicableActions?.includes(action.id) && logs.some((entry) => entry.actionId === action.id)).length / Math.max(1, station.actions.filter((action) => action.category === item.category && !variant?.nonApplicableActions?.includes(action.id)).length) * 100)} className="h-2 mt-2" /> : <Progress value={item.score ?? 0} className="h-2 mt-2" />}</div>)}</div>
-          {Object.keys(clinicalResults).length > 0 && <details className="osce-resolution mt-4"><summary>Achados consultados durante a tentativa</summary><div>{Object.entries(clinicalResults).map(([id, result]) => <article className="osce-exam-finding" key={id}><strong>{result.label}</strong><p>{result.content}</p><small>{result.source}</small></article>)}</div></details>}
+          <div className="osce-competencies">{competencies.map((item) => {
+            const applicable = station.actions.filter((action) => action.category === item.category && !variant?.nonApplicableActions?.includes(action.id));
+            const registered = applicable.filter((action) => logs.some((entry) => entry.actionId === action.id)).length;
+            const recordedPct = applicable.length ? Math.round(registered / applicable.length * 100) : 0;
+            return <div key={item.category}><div className="flex justify-between text-xs"><strong>{item.category}</strong><span>{item.score === null ? 'Sem itens aplicáveis' : mode === 'exam' ? `${recordedPct}% registradas` : `${item.score}%`}</span></div>{mode === 'exam' ? <Progress value={recordedPct} className="h-2 mt-2" /> : <Progress value={item.score ?? 0} className="h-2 mt-2" />}</div>;
+          })}</div>
+          {Object.keys(clinicalResults).length > 0 && <details className="osce-resolution mt-4" open><summary>Achados consultados durante a tentativa</summary><div>{Object.entries(clinicalResults).map(([id, result]) => <article className="osce-exam-finding" key={id}><strong>{result.label}</strong><p>{result.content}</p><small>{result.source}</small></article>)}</div></details>}
           {sequenceIssues.map((issue) => <div className="critical-label mt-3" key={issue}><ShieldAlert size={12} />{issue}</div>)}
           {hasResolution && <details className="osce-resolution mt-4" open><summary>Resolução comentada do caso</summary><div>
             <p><strong>Resumo:</strong> {variant?.scenario ?? station.scenario}</p>
             {variant?.patientContext && <p><strong>Contexto relevante:</strong> {variant.patientContext}</p>}
-            {mode === 'training' && (variant?.finding || variant?.examResult) && <p><strong>Achados:</strong> {variant.finding ?? variant.examResult}</p>}
-            {mode === 'training' && variant?.physicalFindings && Object.entries(variant.physicalFindings).map(([key, value]) => <p key={key}><strong>{station.actions.find((action) => action.id === key)?.label ?? key}:</strong> {value}</p>)}
-            {mode === 'training' && (variant?.expectedInterpretation || variant?.expectedClassification) && <p><strong>Interpretação:</strong> {variant.expectedInterpretation ?? variant.expectedClassification}</p>}
-            {mode === 'training' && variant?.management && <p><strong>Conduta esperada para estudo:</strong> {variant.management}</p>}
-            {mode === 'training' && variant?.resolution && <p><strong>Justificativa e sequência:</strong> {variant.resolution}</p>}
-            {mode === 'training' && variant?.nonApplicableActions?.length ? <p><strong>Não exigido nesta variante:</strong> {variant.nonApplicableActions.map((id) => station.actions.find((action) => action.id === id)?.label ?? id).join(', ')}.</p> : null}
+            {(variant?.finding || variant?.examResult) && <p><strong>Achados:</strong> {variant.finding ?? variant.examResult}</p>}
+            {variant?.physicalFindings && Object.entries(variant.physicalFindings).map(([key, value]) => <p key={key}><strong>{station.actions.find((action) => action.id === key)?.label ?? key}:</strong> {value}</p>)}
+            {(variant?.expectedInterpretation || variant?.expectedClassification) && <p><strong>Interpretação:</strong> {variant.expectedInterpretation ?? variant.expectedClassification}</p>}
+            {variant?.management && <p><strong>Conduta esperada para estudo:</strong> {variant.management}</p>}
+            {variant?.resolution && <p><strong>Justificativa e sequência:</strong> {variant.resolution}</p>}
+            {variant?.nonApplicableActions?.length ? <p><strong>Não exigido nesta variante:</strong> {variant.nonApplicableActions.map((id) => station.actions.find((action) => action.id === id)?.label ?? id).join(', ')}.</p> : null}
             <p><strong>Limitações:</strong> {variant?.limitation ?? 'Caso textual educacional provisório; não equivale a exame real.'} Conteúdo sujeito a validação clínica documental e revisão por profissional habilitado.</p>
             <p><strong>Referências:</strong> Nenhuma referência clínica específica foi verificada para esta resolução.</p>
           </div></details>}
@@ -110,10 +116,10 @@ export function OsceResults({ station, mode, variant, logs, score, seconds, comp
               const detail = explanation(item, log);
               const status = mode === 'exam' ? variant?.nonApplicableActions?.includes(item.id) ? 'na' : log ? 'done' : 'skipped' : detail.status;
               return <details className={`osce-review-row status-${status}`} key={item.id}>
-                <summary><span className="osce-review-mark">{status === 'done' ? <Check size={14} /> : status === 'partial' ? '½' : status === 'na' ? 'N/A' : '!'}</span><span><strong>{mode === 'exam' ? `Etapa ${String(station.actions.filter((action) => !variant?.nonApplicableActions?.includes(action.id)).indexOf(item) + 1).padStart(2, '0')}` : item.label}</strong><small>{mode === 'exam' ? log ? 'Registrada' : 'Não registrada' : `${statusLabels[status]}${detail.expected ? ` · Resposta esperada: ${detail.expected}` : ''}`}</small></span></summary>
+                <summary><span className="osce-review-mark">{status === 'done' ? <Check size={14} /> : status === 'partial' ? '½' : status === 'na' ? 'N/A' : '!'}</span><span><strong>{mode === 'exam' ? `Etapa ${String(station.actions.filter((action) => !variant?.nonApplicableActions?.includes(action.id)).indexOf(item) + 1).padStart(2, '0')}` : item.label}</strong><small>{mode === 'exam' ? log ? 'Registrada' : status === 'na' ? 'Não aplicável' : 'Não registrada' : `${statusLabels[status]}${detail.expected ? ` · Resposta esperada: ${detail.expected}` : ''}`}</small></span></summary>
                 <div className="osce-review-detail">
                   {mode === 'training' && <p><strong>O que era esperado:</strong> {detail.expected ?? item.tip}</p>}
-                  <p><strong>O que você fez:</strong> {mode === 'exam' ? log ? 'Etapa registrada durante a tentativa.' : 'Nenhum registro foi feito para esta etapa. Isso não comprova incapacidade fora da simulação.' : detail.observed}</p>
+                  <p><strong>O que você fez:</strong> {mode === 'exam' ? log ? 'Etapa registrada durante a tentativa.' : status === 'na' ? 'Não aplicável nesta variante.' : 'Nenhum registro foi feito para esta etapa. Isso não comprova incapacidade fora da simulação.' : detail.observed}</p>
                   {status === 'wrong' && log?.note && <p><strong>Sua resposta registrada:</strong> {log.note}</p>}
                   {mode === 'training' && detail.finding && <p><strong>Achado desta variante:</strong> {detail.finding}</p>}
                   {mode === 'training' && <p><strong>O que faltou:</strong> {status === 'done' ? 'Nenhuma omissão foi registrada nesta ação.' : status === 'na' ? 'Nada; esta ação não era aplicável.' : status === 'skipped' ? 'A ação não foi registrada durante a tentativa.' : item.tip}</p>}

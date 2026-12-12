@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getClinicalResult } from '@/lib/osce-clinical-results';
-import { calculateOsceScore } from '@/lib/osce-attempt';
+import { calculateOsceScore, canCompleteOsceAction } from '@/lib/osce-attempt';
 import { osceStations } from '@/lib/osce';
 import { selectNextVariantIndex } from '@/lib/osce-variants';
 import { buildEvaluatorContext, buildPatientContext } from '@/lib/osce-patient-context';
@@ -87,6 +87,18 @@ describe('OSCE stations', () => {
     const variant = station.variants?.find((item) => item.nonApplicableActions?.includes('stitch1'))!;
     const logs = station.actions.filter((item) => !variant.nonApplicableActions?.includes(item.id)).map((item) => ({ actionId: item.id, status: 'done' as const }));
     expect(calculateOsceScore(station, variant, logs)).toBe(100);
+  });
+
+  it('requires appropriate recorded prerequisites for conditional clinical steps', () => {
+    const logs = [
+      { actionId: 'explain', status: 'done' as const },
+      { actionId: 'position', status: 'done' as const },
+    ];
+    expect(canCompleteOsceAction('preventivo', 'speculum', logs)).toBe(true);
+    expect(canCompleteOsceAction('preventivo', 'collect', logs)).toBe(false);
+    expect(canCompleteOsceAction('preventivo', 'collect', [...logs, { actionId: 'speculum', status: 'done' as const }])).toBe(true);
+    expect(canCompleteOsceAction('sutura', 'stitch1', [])).toBe(false);
+    expect(canCompleteOsceAction('imc', 'calculate', [{ actionId: 'weigh', status: 'done' }, { actionId: 'height', status: 'done' }])).toBe(true);
   });
 
   it('provides findings only through the corresponding clinical action', () => {

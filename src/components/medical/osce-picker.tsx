@@ -74,7 +74,7 @@ export function OscePicker({ mode, onModeChange, onFaculty, station, onSelect, v
             <button type="button" aria-pressed={selected} className={`osce-station-card ${selected ? 'selected' : ''}`} key={item.id} onClick={() => onSelect(item.id)}>
               <span className="osce-station-top"><span className="osce-station-icon"><Icon size={18} /></span>{selected ? <span className="osce-selected-badge"><Check size={12} />Selecionada</span> : <span className="tag">{item.category}</span>}</span>
               <strong>{exam ? `Estação ${String(index + 1).padStart(2, '0')}` : item.title}</strong>
-              <span className="osce-station-meta">{exam ? 'Caso clínico reservado' : `${item.actions.length} ações avaliáveis · ${item.variants?.length ?? 1} casos`}</span>
+              <span className="osce-station-meta">{exam ? 'Caso clínico reservado' : `${item.actions.length} etapas educacionais · ${item.variants?.length ?? 1} casos`}</span>
             </button>
           );
         })}
