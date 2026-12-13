@@ -91,12 +91,18 @@ describe('OSCE stations', () => {
 
   it('requires appropriate recorded prerequisites for conditional clinical steps', () => {
     const logs = [
+      { actionId: 'hands', status: 'done' as const },
       { actionId: 'explain', status: 'done' as const },
+      { actionId: 'materials', status: 'done' as const },
       { actionId: 'position', status: 'done' as const },
     ];
     expect(canCompleteOsceAction('preventivo', 'speculum', logs)).toBe(true);
     expect(canCompleteOsceAction('preventivo', 'collect', logs)).toBe(false);
     expect(canCompleteOsceAction('preventivo', 'collect', [...logs, { actionId: 'speculum', status: 'done' as const }])).toBe(true);
+    expect(canCompleteOsceAction('preventivo', 'remove_speculum', logs)).toBe(false);
+    expect(canCompleteOsceAction('preventivo', 'remove_speculum', [...logs, { actionId: 'collect', status: 'done' as const }])).toBe(true);
+    expect(canCompleteOsceAction('pressao', 'measure', [])).toBe(false);
+    expect(canCompleteOsceAction('pressao', 'measure', ['identify', 'interference', 'position', 'cuff'].map((actionId) => ({ actionId, status: 'done' as const })))).toBe(true);
     expect(canCompleteOsceAction('sutura', 'stitch1', [])).toBe(false);
     expect(canCompleteOsceAction('imc', 'calculate', [{ actionId: 'weigh', status: 'done' }, { actionId: 'height', status: 'done' }])).toBe(true);
   });

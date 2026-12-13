@@ -183,6 +183,30 @@ function OscePage() {
       setExamError('Registre primeiro as etapas necessárias desta sequência.');
       return;
     }
+    if (status === 'done' && mode === 'training' && station.id === 'preventivo' && actionId === 'position' && !selectedTools.includes('Espéculo adequado')) {
+      setExamError('Selecione o espéculo adequado na aba Materiais e exames antes de posicionar para o procedimento.');
+      return;
+    }
+    if (status === 'done' && station.id === 'preventivo') {
+      const hasCollectionTool = selectedTools.some((tool) => tool.startsWith('Espátula') || tool.startsWith('Escova'));
+      const hasSampleContainer = selectedTools.includes('Lâmina ou frasco identificado');
+      if (actionId === 'materials' && (!selectedTools.includes('Espéculo adequado') || !hasCollectionTool || !hasSampleContainer)) {
+        setExamError('Selecione o espéculo, um instrumento de coleta e o recipiente antes de registrar os materiais.');
+        return;
+      }
+      if (actionId === 'speculum' && !selectedTools.includes('Espéculo adequado')) {
+        setExamError('Selecione o espéculo adequado antes de registrar esta etapa.');
+        return;
+      }
+      if (actionId === 'collect' && !hasCollectionTool) {
+        setExamError('Selecione a espátula ou escova de coleta antes de registrar esta etapa.');
+        return;
+      }
+      if (actionId === 'sample' && !hasSampleContainer) {
+        setExamError('Selecione o recipiente identificado antes de registrar esta etapa.');
+        return;
+      }
+    }
     if (status === 'done' && actionId === 'reading' && !note) {
       setExamError('Registre os valores da pressão arterial antes de concluir esta etapa.');
       return;
@@ -198,6 +222,7 @@ function OscePage() {
       return;
     }
     setLogs((current) => [...current.filter((entry) => entry.actionId !== actionId), note === undefined ? { actionId, status } : { actionId, status, note }]);
+    setExamError('');
     if (notApplicable || status !== 'done') {
       setClinicalResults((current) => {
         const next = { ...current };
@@ -258,7 +283,8 @@ function OscePage() {
   }
   function applyUpdates(updates: { id: string; status: Log['status']; evidence: string }[], studentMessages: ChatLine[]) {
     const allowed = new Set(station.actions.map((item) => item.id));
-  const valid = updates.filter((update) => allowed.has(update.id) && !station.actions.find((item) => item.id === update.id)?.options && !currentVariant?.nonApplicableActions?.includes(update.id) && canCompleteOsceAction(station.id, update.id, logs) && ['done', 'partial', 'wrong'].includes(update.status) && studentMessages.some((entry) => entry.role === 'student' && entry.text.includes(update.evidence)) && (update.status !== 'done' || !['viewer', 'measure', 'weigh', 'height', 'orthostatic', 'vitals', 'exam', 'wound'].includes(update.id) || Boolean(getClinicalResult(station, currentVariant, update.id))));
+    const manualOnly = new Set(['speculum', 'collect', 'sample', 'remove_speculum', 'measure', 'reading', 'weigh', 'height', 'calculate']);
+    const valid = updates.filter((update) => allowed.has(update.id) && !manualOnly.has(update.id) && !station.actions.find((item) => item.id === update.id)?.options && !currentVariant?.nonApplicableActions?.includes(update.id) && canCompleteOsceAction(station.id, update.id, logs) && ['done', 'partial', 'wrong'].includes(update.status) && studentMessages.some((entry) => entry.role === 'student' && entry.text.includes(update.evidence)) && (update.status !== 'done' || !['viewer', 'measure', 'weigh', 'height', 'orthostatic', 'vitals', 'exam', 'wound'].includes(update.id) || Boolean(getClinicalResult(station, currentVariant, update.id))));
 if (!valid.length) return;
 const newlyRecorded = valid.filter((update) => !logs.some((entry) => entry.actionId === update.id));
 if (newlyRecorded.length) setPanel('results');
@@ -363,10 +389,11 @@ if (newlyRecorded.length) setPanel('results');
     }
     setSaveMessage('Salvando tentativa…');
     const durationSeconds = seconds;
-    const actionLog = station.actions.map((item, index) => {
-      const entry = logs.find((logged) => logged.actionId === item.id);
-      return { action_id: item.id, label: mode === 'exam' ? `Etapa ${String(index + 1).padStart(2, '0')}` : item.label, category: mode === 'exam' ? '' : item.category, weight: item.weight, critical: mode === 'exam' ? false : item.critical ?? false, status: currentVariant?.nonApplicableActions?.includes(item.id) ? 'na' : entry?.status ?? 'skipped', note: mode === 'exam' ? null : entry?.note ?? null, clinical_result: mode === 'exam' ? null : clinicalResults[item.id]?.content ?? null };
-    });
+  const actionLog = station.actions.map((item, index) => {
+    const entry = logs.find((logged) => logged.actionId === item.id);
+    const notApplicable = currentVariant?.nonApplicableActions?.includes(item.id) ?? false;
+    return { action_id: item.id, label: mode === 'exam' ? `Etapa ${String(index + 1).padStart(2, '0')}` : item.label, category: mode === 'exam' ? '' : item.category, weight: item.weight, critical: mode === 'exam' ? false : item.critical ?? false, status: notApplicable ? 'na' : mode === 'exam' ? entry ? 'done' : 'skipped' : entry?.status ?? 'skipped', note: mode === 'exam' ? null : entry?.note ?? null, clinical_result: mode === 'exam' ? null : clinicalResults[item.id]?.content ?? null };
+  });
     const { data, error } = await supabase.from('osce_station_sessions').insert({ user_id: user.id, station_id: `${station.id}:${variant}`, station_title: `${station.title}${currentVariant && mode === 'training' ? ` · ${currentVariant.label}` : ''}`, mode, duration_seconds: durationSeconds, score, action_log: actionLog }).select('id, station_title, mode, score, duration_seconds, created_at, action_log').single();
     setSaveMessage(error ? 'Não foi possível salvar esta tentativa no histórico.' : 'Tentativa salva no histórico.');
     if (data) setAttempts((current) => [data as Attempt, ...current].slice(0, 8));
