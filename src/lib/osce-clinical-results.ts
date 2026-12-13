@@ -6,7 +6,7 @@ const unavailableFinding = /^(?:(?:o exame|exame|resultado)\s+)?(?:nenhum achado
 
 export function getClinicalResult(station: OsceStation, variant: OsceVariant | undefined, actionId: string): ClinicalResult | undefined {
   if (actionId === 'reading') return undefined;
-  if (actionId === 'measure' && !variant?.physicalFindings?.reading) return undefined;
+  if (actionId === 'measure' && !variant?.physicalFindings?.['reading']) return undefined;
   const findingKey = actionId === 'measure' ? 'reading' : actionId;
   const direct = variant?.physicalFindings?.[findingKey];
   if (direct && !unavailableFinding.test(direct.trim())) {
@@ -16,7 +16,7 @@ export function getClinicalResult(station: OsceStation, variant: OsceVariant | u
   if (actionId === 'viewer' && (variant?.examResult || variant?.finding)) {
     const content = variant.examResult ?? variant.finding!;
     if (unavailableFinding.test(content.trim())) return undefined;
-    return { label: 'Resultado do exame', content, source: 'descrição textual educacional' };
+    return { label: 'Radiografia abdominal · descrição textual educacional', content, source: 'descrição textual educacional' };
   }
   return undefined;
 }

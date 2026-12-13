@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { getClinicalResult } from '@/lib/osce-clinical-results';
-import { calculateOsceScore, canCompleteOsceAction } from '@/lib/osce-attempt';
+import { calculateOsceScore, canCompleteOsceAction, isOsceAnswerCorrect } from '@/lib/osce-attempt';
 import { osceStations } from '@/lib/osce';
+import { safeVolvoReply } from '@/lib/osce-volvo-dialogue';
+import { volvoCriterion } from '@/lib/osce-volvo-checklist';
 import { selectNextVariantIndex } from '@/lib/osce-variants';
 import { buildEvaluatorContext, buildPatientContext } from '@/lib/osce-patient-context';
 
@@ -22,8 +24,10 @@ describe('OSCE stations', () => {
     expect(osceStations.every((station) => new Set((station.variants ?? []).map((item) => item.label)).size === (station.variants ?? []).length)).toBe(true);
   });
 
-  it('keeps all case variants marked provisional until clinical validation is documented', () => {
-    expect(osceStations.flatMap((station) => station.variants ?? []).every((variant) => variant.validation === 'provisional')).toBe(true);
+  it('distinguishes checked literature from local clinical validation for volvo', () => {
+    for (const station of osceStations) {
+      expect(station.variants?.every((variant) => variant.validation === (station.id === 'volvo' ? 'reference-checked' : 'provisional'))).toBe(true);
+    }
   });
 
   it('associates every variant finding key with an action in its own station', () => {
@@ -123,7 +127,7 @@ describe('OSCE stations', () => {
 
     const volvulus = osceStations.find((item) => item.id === 'volvo')!;
     const volvulusVariant = volvulus.variants?.[0];
-    expect(getClinicalResult(volvulus, volvulusVariant, 'viewer')?.content).toContain('volvo de sigmoide');
+    expect(getClinicalResult(volvulus, volvulusVariant, 'viewer')?.content).toContain('grão de café');
     expect(getClinicalResult(volvulus, volvulusVariant, 'tests')).toBeUndefined();
     expect(getClinicalResult(volvulus, volvulusVariant, 'coffee')).toBeUndefined();
   });
@@ -134,6 +138,64 @@ describe('OSCE stations', () => {
     expect(getClinicalResult(station, variant, 'weigh')?.content).toContain('72,4 kg');
     expect(getClinicalResult(station, variant, 'height')?.content).toContain('1,74 m');
     expect(getClinicalResult(station, variant, 'calculate')).toBeUndefined();
+  });
+
+  it('exposes individual volvulus findings only after their respective examination actions', () => {
+    const station = osceStations.find((item) => item.id === 'volvo')!;
+    const variant = station.variants?.[0];
+    expect(station.variants).toHaveLength(3);
+    expect(variant?.age).toBe(78);
+    expect(variant?.scenario).toContain('não foram informados');
+    expect(getClinicalResult(station, variant, 'inspection')?.content).toContain('globoso e distendido');
+    expect(getClinicalResult(station, variant, 'auscultation')?.content).toContain('aumentados');
+    expect(getClinicalResult(station, variant, 'percussion')?.content).toContain('Hipertimpanismo');
+    expect(getClinicalResult(station, variant, 'superficial_palpation')?.content).toContain('Dor');
+    expect(getClinicalResult(station, variant, 'deep_palpation')?.content).toContain('sem sinais de peritonite');
+    expect(getClinicalResult(station, variant, 'viewer')?.content).toContain('grão de café');
+    expect(getClinicalResult(station, variant, 'tests')).toBeUndefined();
+    expect(getClinicalResult(station, variant, 'coffee')).toBeUndefined();
+    expect(canCompleteOsceAction('volvo', 'auscultation', [])).toBe(false);
+    expect(canCompleteOsceAction('volvo', 'deep_palpation', [{ actionId: 'inspection', status: 'done' }, { actionId: 'auscultation', status: 'done' }, { actionId: 'percussion', status: 'done' }])).toBe(false);
+    expect(canCompleteOsceAction('volvo', 'viewer', [])).toBe(false);
+  });
+
+  it('scores syndromic and etiologic diagnoses separately and accepts equivalent clinical phrasing', () => {
+    expect(isOsceAnswerCorrect('volvo', 'syndromic_diagnosis', 'Obstrução intestinal', 'Abdome agudo obstrutivo')).toBe(true);
+    expect(isOsceAnswerCorrect('volvo', 'syndromic_diagnosis', 'Volvo de sigmoide', 'Abdome agudo obstrutivo')).toBe(false);
+    expect(isOsceAnswerCorrect('volvo', 'etiologic_diagnosis', 'Torção do sigmoide', 'Volvo de sigmoide')).toBe(true);
+    expect(isOsceAnswerCorrect('volvo', 'etiologic_diagnosis', 'Abdome agudo obstrutivo', 'Volvo de sigmoide')).toBe(false);
+    expect(isOsceAnswerCorrect('volvo', 'etiologic_diagnosis', 'Não é volvo de sigmoide', 'Volvo de sigmoide')).toBe(false);
+    expect(isOsceAnswerCorrect('volvo', 'etiologic_diagnosis', 'Volvo de sigmoide sem sinais de peritonite', 'Volvo de sigmoide')).toBe(true);
+  });
+
+  it('keeps volvulus imaging descriptive and differentiates expected management by severity', () => {
+    const station = osceStations.find((item) => item.id === 'volvo')!;
+    const variants = station.variants!;
+    const findings = variants.map((variant) => getClinicalResult(station, variant, 'viewer')?.content);
+    expect(findings[0]).toContain('grão de café');
+    expect(findings[1]).toContain('U invertido');
+    expect(findings[2]).toContain('ar livre');
+    expect(findings.every((finding) => !/volvo|sigmoide/i.test(finding ?? ''))).toBe(true);
+    const management = station.actions.find((action) => action.id === 'specific_management')!;
+    const definitive = station.actions.find((action) => action.id === 'definitive_management')!;
+    expect(volvoCriterion(management, variants[0], 0).expected).toContain('endoscópica flexível urgente');
+    expect(volvoCriterion(management, variants[1], 1).expected).toContain('Não tente descompressão');
+    expect(volvoCriterion(definitive, variants[0], 0).expected).toContain('mesma internação');
+    expect(volvoCriterion(definitive, variants[2], 2).expected).toContain('ressecção urgente');
+  });
+
+  it('gates each volvo exam step and preserves the dialogue without repeating a diagnosis', () => {
+    const order = ['hands', 'inspection', 'auscultation', 'percussion', 'superficial_palpation', 'deep_palpation'];
+    for (const [index, id] of order.entries()) {
+      const complete = order.slice(0, index).map((actionId) => ({ actionId, status: 'done' as const }));
+      expect(canCompleteOsceAction('volvo', id, complete)).toBe(true);
+      if (index > 0) expect(canCompleteOsceAction('volvo', id, complete.slice(0, -1))).toBe(false);
+    }
+    expect(safeVolvoReply('Já teve episódio parecido? Usa remédio?', 0)).toContain('episódio parecido');
+    expect(safeVolvoReply('Eliminou fezes ou gases?', 0)).toMatch(/evacuar.*gases/);
+    expect(safeVolvoReply('Teve náuseas ou vômitos?', 0)).toContain('Não consigo dar detalhes');
+    expect(safeVolvoReply('O que significa esse exame?', 0, 'Significa volvo de sigmoide.')).not.toContain('volvo');
+    expect(safeVolvoReply('Está doendo?', 1)).toContain('ficando pior');
   });
 
   it('keeps evaluator-only answer keys out of patient prompts', () => {
